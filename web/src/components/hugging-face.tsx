@@ -12,9 +12,6 @@ import { writeClipboardText } from "../lib/clipboard"
 import { useSession } from "../session"
 import { Button } from "./ui/button"
 import { ErrorNotice, NoticeAction, type NoticeContent } from "./error-notice"
-import { SettingsRow } from "./settings-row"
-import { HuggingFaceLogo } from "./model-logo"
-import { SkeletonLine } from "./page-skeletons"
 import type { CandidateNotice } from "./candidate-errors"
 import { formatDateTime, translate, useT } from "../i18n"
 
@@ -91,63 +88,6 @@ export function DeviceCodePanel({ code, onCopy, onOpen }: { code: DeviceCode; on
     <p className="mt-1.5 mb-0 text-xs text-slate-500">{t("The code expires at {time}.", { time: expiryTime(code.expiresAt) })}</p>
     {copied === "failed" && <p role="alert" className="mt-1 mb-0 text-xs text-red-700 dark:text-red-300">{t("Couldn’t copy the code. Select it and copy it yourself.")}</p>}
   </div>
-}
-
-/** The account line: who is signed in, with their avatar, a sign-in in progress, or why it is signed out. */
-function AccountHint({ account }: { account: HuggingFaceAccount }) {
-  if (account._tag !== "SignedIn" || Option.isNone(account.avatarUrl)) return <>{huggingFaceAccountSummary(account)}</>
-  return <span className="flex items-center gap-1.5">
-    <img src={account.avatarUrl.value} alt="" className="size-4 shrink-0 rounded-full" />
-    <span>{huggingFaceAccountSummary(account)}</span>
-  </span>
-}
-
-const huggingFaceLabel = <span className="inline-flex items-center gap-1.5">Hugging Face<HuggingFaceLogo className="size-4" /></span>
-
-/** Settings → Hugging Face: the account, with Sign in, Cancel (and the code to enter) while a sign-in waits, or Sign out. */
-export function HuggingFaceRowView({ account, pending, notice, deviceCode, onSignIn, onCancel, onSignOut, onCopyCode, onOpenVerification }: {
-  account: Result.Result<HuggingFaceAccount, unknown>
-  pending: boolean
-  notice: NoticeContent | undefined
-  deviceCode: Option.Option<DeviceCode>
-  onSignIn: () => void
-  onCancel: () => void
-  onSignOut: () => void
-  onCopyCode: () => Promise<boolean>
-  onOpenVerification: () => void
-}) {
-  const t = useT()
-  if (!Result.isSuccess(account)) return <SettingsRow label={huggingFaceLabel}
-    hint={Result.isFailure(account) ? undefined : <SkeletonLine className="h-4 text-xs" width="220px" />}
-    alert={Result.isFailure(account) ? <ErrorNotice title={t("Couldn’t read your Hugging Face account")} description={t("Check the service in Settings, then try again.")} /> : undefined} />
-  const current = account.value
-  const code = visibleDeviceCode(current, deviceCode, Date.now())
-  return <SettingsRow label={huggingFaceLabel} hint={<AccountHint account={current} />} alert={notice && <ErrorNotice {...notice} />}
-    control={current._tag === "SignedOut" ? <Button size="sm" variant="outline" disabled={pending} onClick={onSignIn}>{t("Sign in")}</Button>
-      : current._tag === "SigningIn" ? <Button size="sm" variant="outline" disabled={pending} onClick={onCancel}>{t("Cancel")}</Button>
-      : <Button size="sm" variant="outline" disabled={pending} onClick={onSignOut}>{t("Sign out")}</Button>}>
-    {Option.isSome(code) && <DeviceCodePanel key={code.value.attemptId} code={code.value} onCopy={onCopyCode} onOpen={onOpenVerification} />}
-  </SettingsRow>
-}
-
-export function HuggingFaceRow() {
-  const client = useAgentClient()
-  const account = useAtomValue(client.HuggingFace.GetHuggingFaceAccount({})).result
-  const { signIn, starting, failure, deviceCode, copyCode, openVerification } = useHuggingFaceSignIn()
-  const cancel = useAtomSet(client.HuggingFace.CancelHuggingFaceSignIn)
-  const cancelling = useAtomValue(client.HuggingFace.CancelHuggingFaceSignIn)
-  const signOut = useAtomSet(client.HuggingFace.SignOutOfHuggingFace)
-  const signingOut = useAtomValue(client.HuggingFace.SignOutOfHuggingFace)
-  const tag = Result.isSuccess(account) ? Option.some(account.value._tag) : Option.none()
-  const notice = Option.match(tag, {
-    onNone: () => undefined,
-    onSome: current => current === "SignedOut" ? failure
-      : current === "SigningIn" && Result.isFailure(cancelling) && !cancelling.waiting ? { title: translate("Couldn’t cancel signing in"), description: translate("Try again.") }
-      : current === "SignedIn" && Result.isFailure(signingOut) && !signingOut.waiting ? failureNotice(signingOut.cause, translate("Couldn’t sign out of Hugging Face"))
-      : undefined,
-  })
-  return <HuggingFaceRowView account={account} pending={starting || cancelling.waiting || signingOut.waiting} notice={notice} deviceCode={deviceCode}
-    onSignIn={signIn} onCancel={() => cancel({ attemptId: Option.none() })} onSignOut={() => signOut({})} onCopyCode={copyCode} onOpenVerification={openVerification} />
 }
 
 const linkAction = "inline-flex min-h-6 items-center gap-0.5 py-0.5 text-xs font-medium text-inherit underline-offset-4 hover:underline"

@@ -84,7 +84,6 @@ import { HarnessConnections, type CommandModel } from "./components/harness-conn
 import { HarnessSetupList } from "./components/harness-setup"
 import { OtherApps } from "./components/other-apps"
 import { ModelLocationsRow, ModelLocationsView } from "./components/model-locations"
-import { HuggingFaceRow } from "./components/hugging-face"
 import { ModelIdleTimeoutRow } from "./components/model-idle-timeout"
 import { HostNotices } from "./components/host-notices"
 import { ModelsScreen } from "./components/models/models-screen"
@@ -100,7 +99,7 @@ import { onboardingCompletedHere, recordOnboardingCompleted } from "./components
 import { useRecommendations } from "./components/models/recommendations"
 import { ChatModelSettings, chatSettingsTarget } from "./components/chat/model-settings"
 import { SidebarChats, type SidebarServiceState } from "./components/chat/sidebar-list"
-import { SidebarUpdatePill, SidebarUpdateProvider, automaticUpdates, buildVersionChoices, compareSemver, pinnedVersionOf, updateAlertDescription, useApplicationOwner, useApplicationUpdateActions, useApplicationUpdateObservation, useSidebarUpdate, versionSwitchInstruction, type UpdateTransfer } from "./components/application-update"
+import { SidebarUpdatePill, SidebarUpdateProvider, buildVersionChoices, compareSemver, pinnedVersionOf, updateAlertDescription, useApplicationOwner, useApplicationUpdateActions, useApplicationUpdateObservation, useSidebarUpdate, versionSwitchInstruction, type UpdateTransfer } from "./components/application-update"
 
 const ALL_INTERFACES = "all"
 const formatHost = (address: string) => address.includes(":") ? `[${address}]` : address
@@ -577,36 +576,6 @@ function NetworkAccessRows() {
     </>}
   </>
 }
-function AutomaticUpdatesRow() {
-  const t = useT()
-  const { remote } = useRemoteAccess()
-  const client = useAgentClient()
-  const { owner, supports, observation, snapshot } = useApplicationUpdateObservation()
-  const saveAutoDownload = useAtomSet(client.Application.SetApplicationAutoDownload)
-  const saveUpdatePin = useAtomSet(client.Application.SetApplicationUpdatePin)
-  const setAutoDownload = (enabled: boolean) => saveAutoDownload({ enabled })
-  const saving = useAtomValue(client.Application.SetApplicationAutoDownload)
-  const unpinning = useAtomValue(client.Application.SetApplicationUpdatePin)
-  if (remote || (Result.isSuccess(owner) && !supports("Updates"))) return null
-  const status = automaticUpdates(observation)
-  const pinned = status._tag === "Known" ? status.pinnedVersion : Option.none<string>()
-  const closed = snapshot?.transfer._tag === "Closed"
-  return <SettingsRow label={t("Automatic updates")}
-    hint={status._tag === "Reading" ? <SkeletonLine className="h-4 text-xs" width="200px" />
-      : status._tag === "Known" && Option.isSome(pinned) ? t("Paused while pinned to {version}.", { version: pinned.value })
-      : status._tag === "Known" ? t("Download updates in the background when they are available.")
-      : status._tag === "NotInThisBuild" ? status.reason
-      : undefined}
-    alert={(Result.isFailure(saving) && !saving.waiting) || (Result.isFailure(unpinning) && !unpinning.waiting)
-      ? <ErrorNotice title={t("Update preferences weren’t saved")} description={t("Your previous preference is still in use.")} />
-      : status._tag === "ReadFailed" ? <ErrorNotice title={t("Couldn’t read update preferences")} description={t("Automatic downloads are unavailable until your preference can be read.")} />
-      : status._tag === "SetupFailed" ? <ErrorNotice title={t("Automatic updates couldn’t be set up")} description={status.reason} />
-      : undefined}
-    control={snapshot && <div className="flex items-center gap-2">
-      {Option.isSome(pinned) && <Button size="sm" variant="outline" disabled={unpinning.waiting || closed} onClick={() => saveUpdatePin({ version: Option.none() })}>{t("Unpin")}</Button>}
-      <Switch aria-label={t("Automatic updates")} checked={status._tag === "Known" && Option.isNone(pinned) && status.autoDownload} disabled={status._tag !== "Known" || Option.isSome(pinned) || saving.waiting || unpinning.waiting || closed} onCheckedChange={checked => setAutoDownload(checked)} />
-    </div>} />
-}
 const failedUpdatePhrase = { verify: "couldn’t be verified", install: "failed to install", authorization: "wasn’t authorized to install", startup: "failed to start" } as const
 
 function AboutRow() {
@@ -853,7 +822,7 @@ function SettingsModal({ observation, initial, onClose }: { observation: Service
             description={t("Try again, or switch to another Settings section.")}
             actionLabel={t("Try again")}
           >
-            {tab === "general" && <><ThisMachine /><div className="mt-4" /><SettingsStatus observation={observation} /><SettingsGroup><LaunchAtLoginRow /><AutomaticUpdatesRow /><HuggingFaceRow /><ModelIdleTimeoutRow /></SettingsGroup></>}
+            {tab === "general" && <><ThisMachine /><div className="mt-4" /><SettingsStatus observation={observation} /><SettingsGroup><LaunchAtLoginRow /><ModelIdleTimeoutRow /></SettingsGroup></>}
             {tab === "appearance" && <><SettingsGroup label={t("Theme")}><ThemeRow /></SettingsGroup><SettingsGroup label={t("Language")}><LanguageRow /></SettingsGroup><SettingsGroup label={t("Layout")}><ChatWidthRow /><ResetLayoutRow /></SettingsGroup></>}
             {tab === "chat" && <ChatModelSettings initialModel={shortcut ?? undefined} onOpenModels={() => { onClose(); navigate("models") }} />}
             {tab === "skills" && <SkillsSettings onOpenChat={() => navigate("chat")} />}

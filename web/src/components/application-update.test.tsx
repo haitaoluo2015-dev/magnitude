@@ -1,10 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import { Cause, Option } from "effect"
+import { Option } from "effect"
 import { describe, expect, it } from "vitest"
-import { Result } from "@effect-atom/atom-react"
 import {
   SidebarUpdatePill,
-  automaticUpdates,
   buildVersionChoices,
   sidebarUpdate,
   updateAlertDescription,
@@ -77,42 +75,6 @@ describe("sidebar update", () => {
 
   it("leaves the boot skeleton's sidebar, which renders before any client exists, without an update row", () => {
     expect(renderToStaticMarkup(<SidebarUpdatePill />)).toBe("")
-  })
-})
-
-describe("automatic updates preference", () => {
-  const state = (
-    transfer: UpdateTransfer,
-    preference: { readonly _tag: "Known"; readonly autoDownload: boolean; readonly pinnedVersion?: Option.Option<string> } | { readonly _tag: "Unavailable"; readonly message: string },
-  ) =>
-    Result.success({
-      transfer,
-      check: { _tag: "Idle" as const },
-      preference: preference._tag === "Known" ? { ...preference, pinnedVersion: preference.pinnedVersion ?? Option.none() } : preference,
-      previousVersion: Option.none<string>(),
-      availableVersions: Option.some({ _tag: "Idle" as const }),
-      downgradeMode: Option.some("InPlace" as const),
-    })
-
-  it("says a build without updates doesn't update itself, with its reason, rather than calling it a failure to read", () => {
-    const reason = "Application update recovery is unavailable in this build."
-    expect(automaticUpdates(state({ _tag: "Unavailable", kind: "NotInThisBuild", message: reason }, { _tag: "Unavailable", message: reason }))).toEqual({ _tag: "NotInThisBuild", reason })
-  })
-
-  it("says update setup failed, with its reason, rather than calling the build one without updates", () => {
-    const reason = "The Windows update publisher is missing."
-    expect(automaticUpdates(state({ _tag: "Unavailable", kind: "SetupFailed", message: reason }, { _tag: "Unavailable", message: reason }))).toEqual({ _tag: "SetupFailed", reason })
-  })
-
-  it("is a failure only when the preference can't be read beside working updates, or the owner can't be asked", () => {
-    expect(automaticUpdates(state({ _tag: "Idle" }, { _tag: "Unavailable", message: "EACCES" }))).toEqual({ _tag: "ReadFailed" })
-    expect(automaticUpdates(Result.failure(Cause.fail("unreachable")))).toEqual({ _tag: "ReadFailed" })
-  })
-
-  it("is known when read (including pinnedVersion), and reading until the owner answers", () => {
-    expect(automaticUpdates(state({ _tag: "Idle" }, { _tag: "Known", autoDownload: true }))).toEqual({ _tag: "Known", autoDownload: true, pinnedVersion: Option.none() })
-    expect(automaticUpdates(state({ _tag: "Idle" }, { _tag: "Known", autoDownload: true, pinnedVersion: Option.some("0.3.16") }))).toEqual({ _tag: "Known", autoDownload: true, pinnedVersion: Option.some("0.3.16") })
-    expect(automaticUpdates(Result.initial())).toEqual({ _tag: "Reading" })
   })
 })
 
