@@ -1,6 +1,6 @@
 ---
 title: "CLI reference"
-description: "Run Magnitude, manage models, and install updates from your terminal."
+description: "Run Magnitude, manage models, and connect agents from your terminal."
 ---
 
 The desktop app includes the `magnitude` CLI, and the CLI-only install provides it alone for servers and headless use (see [CLI only](/installation/cli-only)). In a new terminal, run:
@@ -54,14 +54,6 @@ Assessment and downloads run in the background. Use status commands to check pro
 
 Prefix each command with `magnitude`. Use `--country US` with `models recommend` to recommend only models from developers in one country, and `--limit` to show fewer. `models search` takes `--limit` and `--more` for the next page. `models pull` takes `--drafter` to choose a drafter, `--context` to choose a context size, and `--force` to download a quant that needs more memory than this computer has. Every hardware, device, memory, and model command takes `--json` for machine-readable output.
 
-## Hugging Face
-
-| Command | Purpose |
-| --- | --- |
-| `magnitude hf login` | Sign in with a code you enter on any device, for gated models, private repositories and higher download limits. Works over SSH. |
-| `magnitude hf status` | Show which Hugging Face account Magnitude is signed in to. |
-| `magnitude hf logout` | Sign out and remove the saved sign-in. |
-
 ## Connections
 
 | Command | Purpose |
@@ -75,22 +67,10 @@ Prefix each command with `magnitude`. Use `--country US` with `models recommend`
 
 Harness IDs: `pi`, `opencode`, `hermes`, `openclaw`, `codex`, `claude-code`, `oh-my-pi`, and `cline`. See [Integrations](/integrations/overview) for agent-specific instructions.
 
-## Updates
+## Upgrading
 
-| Command | Purpose |
-| --- | --- |
-| `magnitude update` | Check for, download, and install the latest Magnitude release (stops inference and restarts Desktop if running). |
-| `magnitude update <version>` | Switch to and pin a specific version. |
-| `magnitude update check` | Check for a newer Magnitude release without installing. |
-| `magnitude update status` | Read update state without starting the app. |
-| `magnitude update download` | Download an available update without installing yet. |
-| `magnitude update discard` | Remove a retained update download. |
-| `magnitude update pin [version]` | Pin the current (or specified) version to pause automatic updates. |
-| `magnitude update unpin` | Unpin and resume normal channel updates. |
-
-These commands update Desktop and its CLI together, or the CLI-only install. Checking, downloading, inspecting, or discarding an update does not open Desktop.
-
-A CLI-only install updates itself while `magnitude serve` runs: it downloads updates, waits until no inference request is running, then installs and restarts in place. With `autoDownloadUpdates` set to `false`, run `magnitude update` to install one. Failed attempts require an explicit `magnitude update` retry. Desktop installation on Linux may require administrator authorization.
+An installed Magnitude stays on its version; upgrading means installing a newer release explicitly.
+See [Installation](/installation/macos) for the installer of each platform.
 
 ## Shell completion
 

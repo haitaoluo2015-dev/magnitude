@@ -36,7 +36,6 @@ import {
 import { CustomModelCommands, CustomModelCommandsLive, makeCustomModelCommandsLive } from "./custom-model-commands"
 import { CustomModelReconciler } from "./custom-model-reconciler"
 import { CustomModels, configuredDrafterChoice, localModelsConfiguration } from "./custom-models"
-import { HuggingFaceAccount } from "./hugging-face-account"
 import { LocalModelSources, type ExploreModelSource } from "./local-model-sources"
 import { LocalModels, projectPresentLocalModel } from "./local-models"
 import { modelDownloadsFor, type RelatedDownload } from "./custom-model-downloads"
@@ -169,7 +168,6 @@ const harness = (options: {
   readonly exploreRows?: readonly LocalModelsState["models"][number][]
   readonly legacyAliases?: ReadonlyMap<string, ModelId>
   readonly legacyDrafterAliases?: ReadonlyMap<string, DrafterReference>
-  readonly signedIn?: boolean
   readonly startDownload?: (started: StartedDownload) => Option.Option<ModelDownload>
   readonly pushFailure?: LocalModelMutationFailed
   /** The local models as ICN lists them now, when they differ from the custom models' own rows. */
@@ -347,11 +345,6 @@ const harness = (options: {
           Effect.zipRight(options.pushFailure === undefined ? Effect.void : Effect.fail(options.pushFailure)),
         ),
       }),
-      Layer.succeed(HuggingFaceAccount, {
-        account: Effect.succeed(options.signedIn
-          ? { _tag: "SignedIn" as const, username: "ada", avatarUrl: Option.none() }
-          : { _tag: "SignedOut" as const, reason: Option.none() }),
-      } as never),
       makeModelLocations({ platform: "linux", env: { OLLAMA_MODELS: "/nonexistent/ollama" }, home: "/nonexistent-home" })
         .pipe(Layer.provide(BunFileSystem.layer)),
       BunFileSystem.layer,
@@ -539,9 +532,8 @@ describe("finding models", () => {
     expect(unreachable._tag === "Left" && unreachable.left).toMatchObject({ _tag: "ModelSourceUnavailable", reason: "ServiceUnreachable", retryable: true })
   })
 
-  it("asks to sign in to Hugging Face, or to accept the terms, for a gated repository", async () => {
-    const refused = (code: string, signedIn: boolean) => harness({
-      signedIn,
+  it("words a gated repository's refusal, or its unaccepted terms, for inspect and add", async () => {
+    const refused = (code: string) => harness({
       inspectFailure: {
         _tag: "GeneratedClientRemoteError",
         status: 409,
@@ -551,14 +543,14 @@ describe("finding models", () => {
     const add = (commands: Effect.Effect.Success<typeof CustomModelCommands>) => commands.addHuggingFaceModel({
       repository, revision: Option.none(), version: Option.none(), drafter: { _tag: "Auto" }, force: false
     }).pipe(Effect.either)
-    const signIn = await refused("hugging_face_sign_in_required", false).run(add)
-    expect(signIn._tag === "Left" && signIn.left).toMatchObject({
+    const gated = await refused("hugging_face_sign_in_required").run(add)
+    expect(gated._tag === "Left" && gated.left).toMatchObject({
       _tag: "HuggingFaceAccessRequired",
       repository,
       access: "SignIn",
-      message: "Sign in to Hugging Face to use this model.",
+      message: "This model is private or gated, so Magnitude can't download it.",
     })
-    const terms = await refused("hugging_face_terms_required", true).run((commands) =>
+    const terms = await refused("hugging_face_terms_required").run((commands) =>
       inspected(commands, `https://huggingface.co/${repository}`).pipe(Effect.either))
     expect(terms._tag === "Left" && terms.left).toMatchObject({
       _tag: "HuggingFaceAccessRequired",
@@ -569,52 +561,44 @@ describe("finding models", () => {
     expect(JSON.stringify(terms)).not.toMatch(/HF_TOKEN/)
   })
 
-  it("surfaces a non-gated Hugging Face refusal message instead of prompting to sign in", async () => {
+  it("surfaces a non-gated Hugging Face refusal message as the source's reason", async () => {
     const regionBlocked = "This model is not available in your region."
-    const refused = (signedIn: boolean) => harness({
-      signedIn,
+    const { run } = harness({
       inspectFailure: {
         _tag: "GeneratedClientRemoteError",
         status: 409,
         body: { error: { code: "hugging_face_access_refused", message: regionBlocked, retryable: false } },
       },
     })
-    for (const signedIn of [false, true]) {
-      const result = await refused(signedIn).run((commands) =>
-        inspected(commands, "meta-models/Muse-Glimmer-1.5-30B-GGUF").pipe(Effect.either))
-      expect(result._tag === "Left" && result.left).toMatchObject({
-        _tag: "ModelSourceUnavailable",
-        reason: "Refused",
-        message: regionBlocked,
-        retryable: false,
-      })
-    }
+    const result = await run((commands) =>
+      inspected(commands, "meta-models/Muse-Glimmer-1.5-30B-GGUF").pipe(Effect.either))
+    expect(result._tag === "Left" && result.left).toMatchObject({
+      _tag: "ModelSourceUnavailable",
+      reason: "Refused",
+      message: regionBlocked,
+      retryable: false,
+    })
   })
 
   it("says a repository Hugging Face won't show may be missing, private or gated, for inspect and add", async () => {
-    const missing = (signedIn: boolean) => harness({
-      signedIn,
+    const missing = harness({
       inspectFailure: {
         _tag: "GeneratedClientRemoteError",
         status: 409,
         body: { error: { code: "hugging_face_repository_not_found", message: "Repository not found" } },
       },
     })
-    const message = "Repository not found, or it's private or gated. Check the name, or sign in to Hugging Face if you have access."
-    const notFound = await missing(false).run((commands) => inspected(commands, "nobody-xyz/does-not-exist-GGUF").pipe(Effect.either))
+    const message = "Repository not found, or it's private or gated. Check the name."
+    const notFound = await missing.run((commands) => inspected(commands, "nobody-xyz/does-not-exist-GGUF").pipe(Effect.either))
     expect(notFound._tag === "Left" && notFound.left).toMatchObject({
       _tag: "ModelRepositoryNotFound",
       reference: "nobody-xyz/does-not-exist-GGUF",
       message,
     })
-    const added = await missing(false).run((commands) => commands.addHuggingFaceModel({
+    const added = await missing.run((commands) => commands.addHuggingFaceModel({
       repository, revision: Option.none(), version: Option.none(), drafter: { _tag: "Auto" }, force: false
     }).pipe(Effect.either))
     expect(added._tag === "Left" && added.left).toMatchObject({ _tag: "ModelRepositoryNotFound", message })
-    const signedIn = await missing(true).run((commands) => inspected(commands, "nobody-xyz/does-not-exist-GGUF").pipe(Effect.either))
-    expect(signedIn._tag === "Left" && signedIn.left).toMatchObject({
-      message: "Repository not found, or your Hugging Face account doesn't have access to it. Check the name.",
-    })
   })
 
   it("says a repository without GGUF files has none Magnitude can use", async () => {

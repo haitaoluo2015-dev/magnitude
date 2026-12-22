@@ -71,13 +71,9 @@ Open the app in a browser on that computer and use **Copy setup prompt** in **Co
 
 Changing **Model storage** does not move models. They are still in the previous folder. Move them with the command shown under **Settings → Storage**, or switch back with **Use default**.
 
-## An app update failed
+## I need a newer Magnitude
 
-Open **Settings → About** and read the error. Use **Retry update** when offered. You can **Discard download** if you want to remove the retained installer and download it again.
-
-On Linux, installation may require package-manager authorization. Do not quit the installer while it is replacing the app.
-
-Desktop versions **0.3.21 and 0.3.22** fail to download updates in-app with "Could not download Magnitude …" across macOS, Windows, and Linux. Download and run the latest installer from [magnitude.dev/download](https://magnitude.dev/download) — it upgrades in-place and keeps your models, chats, and settings.
+Magnitude doesn't update itself. To move to a newer release, download and run its installer from [magnitude.dev/download](https://magnitude.dev/download); it upgrades in place and keeps your models, chats, and settings. **Settings → About** shows the version this computer runs.
 
 ## There's no tray icon
 
@@ -89,7 +85,7 @@ Check **Settings → Usage** to distinguish generation speed from time to first 
 
 ## Requests fail with "nonfinite" or "device lost" on an AMD GPU
 
-On Linux, these errors usually mean the GPU stopped responding during a request, often on longer prompts and older cards such as the RX 400 and 500 series. Update Magnitude and your system's Mesa package first; both have fixed failures like this.
+On Linux, these errors usually mean the GPU stopped responding during a request, often on longer prompts and older cards such as the RX 400 and 500 series. Install a newer Magnitude release and update your system's Mesa package first; both have fixed failures like this.
 
 If it keeps happening, check the kernel log for GPU timeouts and resets, such as `ring gfx timeout`:
 

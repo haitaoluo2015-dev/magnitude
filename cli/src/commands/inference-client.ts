@@ -3,7 +3,7 @@ import { Context, Effect, Option, type Scope } from "effect"
 import { existingAcnConnection } from "../server/acn-connection"
 import { MODEL_REFERENCE_MESSAGE, ModelCommandError, parseModelIdReference, type ModelIdReference } from "./model-references"
 
-export type CliModelsClient = Pick<MagnitudeClient, "models" | "huggingFace"> & {
+export type CliModelsClient = Pick<MagnitudeClient, "models"> & {
   readonly configuration?: Pick<
     MagnitudeClient["configuration"],
     "getGpuDevices" | "setGpuDevices" | "getMemoryLimits" | "setMemoryLimits"

@@ -5,7 +5,6 @@ import { Configuration } from "./configuration";
 import { Connection } from "./connection";
 import { Connections } from "./connections";
 import { Files } from "./files";
-import { HuggingFace } from "./hugging-face";
 import { Models } from "./models";
 import { Session } from "./session";
 import { Skills } from "./skills";
@@ -19,7 +18,6 @@ export const AcnQueries = Group.make({
   Files,
   Changes,
   Configuration,
-  HuggingFace,
   Skills,
 });
 export {
@@ -30,7 +28,6 @@ export {
   Connection,
   Connections,
   Files,
-  HuggingFace,
   Models,
   Skills,
 };

@@ -8,7 +8,6 @@ Magnitude reads `~/.magnitude/config.json`, or `%USERPROFILE%\.magnitude\config.
 ```json
 {
   "appearance": "system",
-  "autoDownloadUpdates": true,
   "modelsDirectory": "/Volumes/SSD/Magnitude/models",
   "network": {
     "enabled": true,
@@ -26,7 +25,6 @@ Magnitude reads `~/.magnitude/config.json`, or `%USERPROFILE%\.magnitude\config.
 | Key | Values | Applies |
 | --- | --- | --- |
 | `appearance` | `system`, `light`, `dark` | Immediately |
-| `autoDownloadUpdates` | `true`, `false` | Immediately |
 | `modelsDirectory` | Absolute path of the model folder. Absent means `~/.magnitude/models`. A symbolic link is followed. | Next start |
 | `network.enabled` | `true` to accept connections from other devices. Absent or `false` means this computer only. | Next start |
 | `network.bind` | One IP address of this computer. Absent means all interfaces. | Next start |
@@ -44,7 +42,6 @@ Magnitude reads `~/.magnitude/config.json`, or `%USERPROFILE%\.magnitude\config.
 | `providers` | OpenAI-compatible endpoints to expose alongside local models. Run `magnitude docs custom-endpoints` for the schema. | Immediately |
 | `models` | Model folders, models added from Hugging Face, hidden models and chosen drafters. Managed by **Models**, **Settings → Storage** and `magnitude models`; edit it with those rather than by hand. | Immediately |
 | `chatModelDefaults` | Each model's **Chat** defaults, from **Settings → Chat**. | Next message |
-| `pinnedVersion` | The version updates stay on. Set by `magnitude update pin` and `magnitude update install <version>`; `magnitude update unpin` removes it. | Immediately |
 | `onboarding` | `Completed` once first-run setup is done. Absent shows setup again. | Next app start |
 
 Invalid values are ignored and logged. A relative `modelsDirectory` or a `network.bind` that is not an IP address falls back to the default, and **Settings** shows the reason.
@@ -56,7 +53,6 @@ Invalid values are ignored and logged. A relative `modelsDirectory` or a `networ
 | `models/` | Downloaded models, unless `modelsDirectory` points elsewhere. |
 | `cache/` | Cached and derived data. Safe to delete while Magnitude is not running. |
 | `harness-connections.json` | Connection records for **Connections**. |
-| `huggingface.json` | Your Hugging Face sign-in. Remove it with `magnitude hf logout`. |
 | `logs/` | Service and inference logs. |
 
 Do not delete the whole directory to fix one problem. Removing the app and removing model data are separate actions.

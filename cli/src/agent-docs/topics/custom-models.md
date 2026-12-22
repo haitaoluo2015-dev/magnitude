@@ -43,8 +43,8 @@ depth, the drafter choices, and the exact command to download.
 current commit and prints the model ID. If that version is already on this computer, only the
 drafter downloads. A version Magnitude can't run is refused with the reason; one that needs more
 memory than this computer can provide is refused unless you pass `--force`. A gated repository
-says what it needs: run `magnitude hf login` to sign in, or accept the model's terms on
-its Hugging Face page (some models also need the author's approval), then try again. A recommended model's ID downloads or updates that model. A custom model ID updates
+needs access granted on Hugging Face: accept the model's terms on its page (some models also need
+the author's approval), then try again; private repositories can't be downloaded. A recommended model's ID downloads or updates that model. A custom model ID updates
 that model: an added model to its repository's newer commit, and any model to a newer revision of
 its recommended model's drafter.
 

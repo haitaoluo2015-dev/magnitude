@@ -82,10 +82,10 @@ using memory and the GPU while a model is loaded, until it is removed.
 Each definition below starts `serve` at boot, with nobody logged in, and runs it as the user with
 their `~/.magnitude`. Every one calls the `magnitude` command (`~/.magnitude/bin/magnitude`, or
 `%LOCALAPPDATA%\Programs\Magnitude CLI\magnitude.exe` on Windows), never a path inside
-`~/.magnitude/cli/<version>/`. That keeps it working across updates, and on macOS and Windows a
-later desktop install runs the app's CLI through the same definition (on Linux, see Switching to the
-desktop app). Nothing needs to change when the desktop app is open: the service waits while the app
-serves and resumes when it quits.
+`~/.magnitude/cli/<version>/`. That keeps it working when a newer release is installed, and on
+macOS and Windows a later desktop install runs the app's CLI through the same definition (on Linux,
+see Switching to the desktop app). Nothing needs to change when the desktop app is open: the service
+waits while the app serves and resumes when it quits.
 
 Set up only one of these per computer. Check that it serves with `magnitude status`.
 
@@ -225,26 +225,22 @@ New-NetFirewallRule -DisplayName "Magnitude" -Direction Inbound -Protocol TCP -L
   Unregister-ScheduledTask -TaskName "Magnitude" -Confirm:$false
   ```
 
-## Updates
+## Upgrading
 
-A CLI-only install updates itself while `magnitude serve` runs. It downloads a new release in the
-background, waits until no inference request is running, installs it beside the current version, and
-restarts in place. Clients reconnect when it is back, and a background service keeps running through
-the update. If a new version fails, it is held back and the current one keeps serving.
-
-To stop the automatic downloads while staying on the release channel, set `"autoDownloadUpdates": false` in `~/.magnitude/config.json`.
-`serve` then only prints that an update is available. Install one on demand with:
+Magnitude stays on the version it was installed with; nothing updates it by itself. To upgrade,
+install a newer release explicitly: rerun the installer from https://magnitude.dev/download, or for
+a CLI-only install rerun:
 
 ```sh
-magnitude update
+curl -fsSL https://magnitude.dev/install.sh | sh
 ```
 
-To pin a specific version (pausing automatic downloads, idle installs, and update notices), install
-with `--version <semver>` (`-Version <semver>` on Windows), run `magnitude update <semver>`
-or `magnitude update pin`, or set `"pinnedVersion": "<semver>"` in `~/.magnitude/config.json`. Run
-`magnitude update unpin` (or clear `pinnedVersion`) to resume normal channel updates.
+```powershell
+irm https://magnitude.dev/install.ps1 | iex
+```
 
-Without a running `serve`, nothing updates by itself; `magnitude update [version]` still works.
+Models, settings and keys in `~/.magnitude` stay, and a background service keeps working across the
+upgrade because it runs the `magnitude` command.
 
 ## Switching to the desktop app
 

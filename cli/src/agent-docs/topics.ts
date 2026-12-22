@@ -15,7 +15,7 @@ export interface DocumentationTopic {
 export const documentationTopics: readonly DocumentationTopic[] = [
   {
     id: "headless",
-    description: "Install the CLI only, run `magnitude serve` in the background, update, and remove it",
+    description: "Install the CLI only, run `magnitude serve` in the background, and remove it",
     markdown: headlessMarkdown,
   },
   {

@@ -81,7 +81,6 @@ import type { AcnOwnerControl } from "./owned-control"
 import { LocalInferenceHardwareLive } from "./local-inference-hardware"
 import { CustomModelsLive } from "./custom-models"
 import { CustomModelReconcilerLive } from "./custom-model-reconciler"
-import { HuggingFaceAccountLive, HuggingFaceOAuthConfigLive } from "./hugging-face-account"
 import { CustomModelCommandsLive } from "./custom-model-commands"
 import { ModelLocationsLive } from "./model-locations"
 import { FileMentionSearcherLive } from "./file-mention-searcher"
@@ -308,11 +307,7 @@ const AcnServicesLayer = (dataDir: string) => {
     Layer.provideMerge(FileSystemManagerLive, storageLayer),
   )
   const withChanges = Layer.provideMerge(AcnChangesLive, withSubscriptions)
-  const withHuggingFace = Layer.provideMerge(
-    HuggingFaceAccountLive.pipe(Layer.provide(HuggingFaceOAuthConfigLive)),
-    withChanges,
-  )
-  const localServices = addLocalInferenceServices(withHuggingFace, dataDir)
+  const localServices = addLocalInferenceServices(withChanges, dataDir)
   const withUsage = Layer.provideMerge(Layer.merge(ServingUsageLive, InferenceActivityLive), localServices)
   const withSkills = Layer.provideMerge(skillCatalogLayer(dataDir), withUsage)
   const withInference = Layer.provideMerge(

@@ -3,7 +3,7 @@ import { InstallationOffer, InstallationChannel, Version, verifyInstallationOffe
 import { Effect, Option, Schema } from "effect"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
-import { ApplicationUpdateFailed } from "./application-update"
+import { ApplicationUpdateFailed } from "./application-update-failure"
 import { installMacApplicationArchive } from "./mac-archive-installation"
 import { readInstalledUpdateConfiguration } from "./update-configuration"
 import { acquireDesktopInstallation } from "../desktop-native/application-owner"

@@ -14,7 +14,6 @@ export interface ServeLoopOptions<E, R = never> {
   readonly onReplacedByDesktop: Effect.Effect<void, E, R>
   readonly onBeforeAttempt: Effect.Effect<void, E, R>
   readonly runAttempt: Effect.Effect<HeadlessStop, E, R>
-  readonly onInstallUpdate: Effect.Effect<void, E, R>
   readonly blockerPollDelay?: Duration.DurationInput
   readonly desktopTakeoverPollDelay?: Duration.DurationInput
   readonly desktopTakeoverTimeoutMs?: number
@@ -28,7 +27,7 @@ const isOwnershipContentionError = (error: unknown): boolean =>
   typeof error === "object" && error !== null && "_tag" in error && error._tag === "ApplicationOwnershipFailed"
 
 /**
- * Coordinates `magnitude serve`'s turn-taking and restart loop: waits while the desktop app, an update installation,
+ * Coordinates `magnitude serve`'s turn-taking and restart loop: waits while the desktop app
  * or another Magnitude serves; retries cleanly when an exiting owner is still releasing `application.lock` or its
  * TCP port; and still fails immediately when two `magnitude serve` commands contend directly.
  */
@@ -46,7 +45,6 @@ export const runServeLoop = <E, R = never>(options: ServeLoopOptions<E, R>): Eff
     onReplacedByDesktop,
     onBeforeAttempt,
     runAttempt,
-    onInstallUpdate,
     blockerPollDelay = "2 seconds",
     desktopTakeoverPollDelay = "250 millis",
     desktopTakeoverTimeoutMs = 60_000,
@@ -60,13 +58,11 @@ export const runServeLoop = <E, R = never>(options: ServeLoopOptions<E, R>): Eff
   const retriedOwnership = yield* Ref.make(false)
   const retriedPort = yield* Ref.make(false)
 
-  /** Waits while the desktop app or another Magnitude serves, or an update installs; resolves once this server may start. */
+  /** Waits while the desktop app or another Magnitude serves; resolves once this server may start. */
   const awaitTurn = Effect.gen(function* () {
     let announced = false
     for (let current = yield* blocker; Option.isSome(current); current = yield* blocker) {
-      if (!announced) yield* notify(current.value === "UpdateInstallation"
-        ? "A Magnitude update is being installed; this server will resume when it finishes."
-        : "Another Magnitude app is serving on this machine; this server will resume when it stops.")
+      if (!announced) yield* notify("Another Magnitude app is serving on this machine; this server will resume when it stops.")
       announced = true
       yield* Ref.set(waited, true)
       if (yield* Deferred.isDone(stopped)) return false
@@ -147,9 +143,8 @@ export const runServeLoop = <E, R = never>(options: ServeLoopOptions<E, R>): Eff
     yield* Ref.set(waited, false)
     yield* Ref.set(retriedOwnership, false)
     yield* Ref.set(retriedPort, false)
-    // Installation replaces this process on success; otherwise the current version serves again.
-    if (stop === "InstallUpdate") yield* onInstallUpdate
-    else if (stop === "DesktopTakeover") {
+    // A restart request re-admits the owner in place, so settings read at service start take effect.
+    if (stop === "DesktopTakeover") {
       yield* Ref.set(waited, true)
       yield* awaitDesktop
     } else if (stop !== "Restart") return

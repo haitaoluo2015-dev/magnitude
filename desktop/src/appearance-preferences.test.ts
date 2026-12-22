@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, it } from "vitest"
-import { makeAppearancePreferences, makeUpdatePreferences } from "@magnitudedev/daemon-management/desktop-native"
+import { makeAppearancePreferences } from "@magnitudedev/daemon-management/desktop-native"
 
 it("defaults to System and persists appearance without replacing other configuration", async () => {
   const directory = await mkdtemp(join(tmpdir(), "magnitude-appearance-"))
@@ -13,15 +13,12 @@ it("defaults to System and persists appearance without replacing other configura
     const preferences = await make()
     expect(await Effect.runPromise(preferences.read)).toBe("system")
     const path = join(directory, "config.json")
-    await writeFile(path, JSON.stringify({ autoDownloadUpdates: false, contextLimits: { softCapRatio: 0.8 }, extra: { value: 42 } }))
+    await writeFile(path, JSON.stringify({ contextLimits: { softCapRatio: 0.8 }, extra: { value: 42 } }))
     for (const appearance of ["dark", "light", "system"] as const) {
       await Effect.runPromise(preferences.write(appearance))
       expect(await Effect.runPromise((await make()).read)).toBe(appearance)
-      expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({ appearance, autoDownloadUpdates: false, contextLimits: { softCapRatio: 0.8 }, extra: { value: 42 } })
+      expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({ appearance, contextLimits: { softCapRatio: 0.8 }, extra: { value: 42 } })
     }
-    const updates = await Effect.runPromise(makeUpdatePreferences(directory).pipe(Effect.provide(NodeContext.layer)))
-    await Effect.runPromise(updates.write(true))
-    expect(await Effect.runPromise(preferences.read)).toBe("system")
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 

@@ -46,16 +46,15 @@ describe("application bootstrap selection", () => {
     }
   })
 
-  it("preserves production, development and acceptance profile isolation", () => {
-    const select = (runtime: ApplicationRuntime, acceptance = false, environment: Record<string, string> = {}) =>
-      resolveApplicationProfile({ runtime, acceptance, environment, home: "/home/user", platform: "linux" })
+  it("preserves production, development and isolated profile selection", () => {
+    const select = (runtime: ApplicationRuntime, environment: Record<string, string> = {}) =>
+      resolveApplicationProfile({ runtime, environment, home: "/home/user", platform: "linux" })
     expect(select(installed)).toEqual({ dataDirectory: "/home/user/.magnitude", isolated: false, port: 10100, endpoint: "http://127.0.0.1:10100" })
     expect(select(development)).toMatchObject({ dataDirectory: "/home/user/.magnitude-desktop-dev", isolated: true, port: 11101 })
-    expect(select(installed, true)).toMatchObject({ dataDirectory: "/home/user/.magnitude-update-acceptance", isolated: true, port: 11143 })
-    expect(select(installed, false, { MAGNITUDE_DEV_DATA_DIR: "/isolated", MAGNITUDE_DEV_PORT: "12345" }))
+    expect(select(installed, { MAGNITUDE_DEV_DATA_DIR: "/isolated", MAGNITUDE_DEV_PORT: "12345" }))
       .toEqual({ dataDirectory: "/isolated", isolated: true, port: 12345, endpoint: "http://127.0.0.1:12345" })
-    expect(select(installed, false, { MAGNITUDE_DEV_PORT: "12345" }).port).toBe(10100)
-    expect(select(installed, false, { MAGNITUDE_PORT: "10250" }))
+    expect(select(installed, { MAGNITUDE_DEV_PORT: "12345" }).port).toBe(10100)
+    expect(select(installed, { MAGNITUDE_PORT: "10250" }))
       .toEqual({ dataDirectory: "/home/user/.magnitude", isolated: false, port: 10250, endpoint: "http://127.0.0.1:10250" })
   })
 
@@ -67,7 +66,7 @@ describe("application bootstrap selection", () => {
       await writeFile(join(dataDirectory, "config.json"), JSON.stringify({ network: { port: 10200 } }))
 
       const fromConfig = resolveApplicationProfile({
-        runtime: installed, home: root, platform: "linux", acceptance: false, environment: {},
+        runtime: installed, home: root, platform: "linux", environment: {},
       })
       expect(fromConfig).toEqual({
         dataDirectory, isolated: false, port: 10200, endpoint: "http://127.0.0.1:10200",
@@ -79,7 +78,7 @@ describe("application bootstrap selection", () => {
       expect(command.arguments).toEqual(["serve", "--data-dir", dataDirectory, "--port", "10200"])
 
       const fromEnv = resolveApplicationProfile({
-        runtime: installed, home: root, platform: "linux", acceptance: false,
+        runtime: installed, home: root, platform: "linux",
         environment: { MAGNITUDE_PORT: "10300" },
       })
       expect(fromEnv).toEqual({
@@ -97,7 +96,7 @@ describe("application bootstrap selection", () => {
   ])("uses matched installed resources on %s", (platform, resourcesDirectory, executable) => {
     const runtime: ApplicationRuntime = { _tag: "Installed", resourcesDirectory, layout: "Desktop" }
     const environment = Object.freeze({ KEEP: "unchanged", MAGNITUDE_ICN_PATH: "/explicit/engine" })
-    const profile = resolveApplicationProfile({ runtime, platform, home: platform === "win32" ? "C:\\Users\\Test User" : "/home/user", acceptance: false, environment })
+    const profile = resolveApplicationProfile({ runtime, platform, home: platform === "win32" ? "C:\\Users\\Test User" : "/home/user", environment })
     const command = applicationServiceCommand({ output: "DiagnosticTail", runtime, profile, platform, architecture: "x64", environment })
     expect(command.executable).toBe(executable)
     expect(command.arguments).toEqual(["serve", "--data-dir", profile.dataDirectory, "--port", "10100"])
@@ -106,7 +105,7 @@ describe("application bootstrap selection", () => {
   })
 
   it("runs development source with the chosen runtime and preserves explicit engine selection", () => {
-    const profile = resolveApplicationProfile({ runtime: development, home: "/home/user", platform: "darwin", acceptance: false, environment: {} })
+    const profile = resolveApplicationProfile({ runtime: development, home: "/home/user", platform: "darwin", environment: {} })
     const options = { output: "DiagnosticTail" as const, runtime: development, profile, platform: "darwin", architecture: "arm64" }
     const command = applicationServiceCommand({ ...options, environment: { MAGNITUDE_BUN_PATH: "/tools/bun" } })
     expect(command.executable).toBe("/tools/bun")
@@ -117,7 +116,7 @@ describe("application bootstrap selection", () => {
   })
 
   it("preserves loopback addresses in NO_PROXY whenever a proxy variable is configured", () => {
-    const profile = resolveApplicationProfile({ runtime: installed, home: "/home/user", platform: "darwin", acceptance: false, environment: {} })
+    const profile = resolveApplicationProfile({ runtime: installed, home: "/home/user", platform: "darwin", environment: {} })
     const command = applicationServiceCommand({
       output: "DiagnosticTail",
       runtime: installed,
@@ -132,7 +131,7 @@ describe("application bootstrap selection", () => {
 
   it("emits no case-duplicate environment keys on Windows with proxy variables and case-colliding overrides", () => {
     const winInstalled: ApplicationRuntime = { _tag: "Installed", resourcesDirectory: "C:\\Magnitude\\resources", layout: "Desktop" }
-    const profile = resolveApplicationProfile({ runtime: winInstalled, home: "C:\\Users\\Alice", platform: "win32", acceptance: false, environment: {} })
+    const profile = resolveApplicationProfile({ runtime: winInstalled, home: "C:\\Users\\Alice", platform: "win32", environment: {} })
     const command = applicationServiceCommand({
       output: "DiagnosticTail",
       runtime: winInstalled,

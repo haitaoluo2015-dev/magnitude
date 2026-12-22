@@ -9,7 +9,6 @@ import { ApplicationSnapshot, type ApplicationIntent } from "@magnitudedev/sdk/d
 import { acquireApplicationMaintenance, acquireApplicationOwner, acquireDesktopInstallation, applicationOwnershipHeld } from "./application-owner"
 import { occupiedMessage } from "./service-port"
 import { requestApplication, serveApplicationControl } from "./application-control"
-import { acquireUpdateInstallationLease } from "./update-installation-lease"
 import { nativeHostLayer } from "./index"
 
 const addon = fileURLToPath(new URL(`../../dist/native/${process.platform}-${process.arch}/desktop-host.node`, import.meta.url))
@@ -17,7 +16,6 @@ const directory = Effect.acquireRelease(Effect.promise(() => mkdtemp(join(tmpdir
 const snapshot = Schema.decodeUnknownSync(ApplicationSnapshot)({ version: 1, pid: process.pid,
   endpoint: "http://127.0.0.1:11101", service: { _tag: "Starting", attempt: 0 }, owner: { _tag: "Headless" } })
 const noLogin = () => Effect.die("Unexpected login request")
-const noUpdate = () => Effect.die("Unexpected update request")
 
 describe.skipIf(process.platform === "win32")("native application owner arbitration", () => {
   it.each(["Desktop", "Headless"] as const)("identifies %s for both startup and maintenance contention without stopping it", owner => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
@@ -28,7 +26,7 @@ describe.skipIf(process.platform === "win32")("native application owner arbitrat
     yield* serveApplicationControl(first.socketPath, {
       snapshot: Effect.succeed({ ...snapshot, owner: owner === "Desktop"
         ? { _tag: "Desktop", tray: { _tag: "Registered" } } : { _tag: "Headless", service: false } }),
-      login: noLogin, update: noUpdate, dispatch: intent => Ref.update(intents, values => [...values, intent]),
+      login: noLogin, dispatch: intent => Ref.update(intents, values => [...values, intent]),
     })
     const startup = yield* acquireApplicationOwner(root, { _tag: "Headless" }).pipe(Effect.flip)
     const maintenance = yield* acquireApplicationMaintenance(root).pipe(Effect.flip)
@@ -44,7 +42,7 @@ describe.skipIf(process.platform === "win32")("native application owner arbitrat
       const root = yield* directory
       const owner = yield* acquireApplicationOwner(root, { _tag: "Headless" })
       if (owner._tag !== "Owner") return yield* Effect.die("Expected owner")
-      yield* serveApplicationControl(owner.socketPath, { snapshot: Effect.succeed(snapshot), login: noLogin, update: noUpdate, dispatch: () => Effect.void })
+      yield* serveApplicationControl(owner.socketPath, { snapshot: Effect.succeed(snapshot), login: noLogin, dispatch: () => Effect.void })
       const mode = (path: string) => Effect.promise(() => stat(path)).pipe(Effect.map(info => info.mode & 0o777))
       expect(yield* mode(root)).toBe(0o700)
       expect(yield* mode(owner.socketPath)).toBe(0o600)
@@ -62,15 +60,11 @@ describe.skipIf(process.platform === "win32")("native application owner arbitrat
     expect((yield* acquireApplicationOwner(root, { _tag: "Headless" }))._tag).toBe("Owner")
   })).pipe(Effect.provide(nativeHostLayer(addon)))))
 
-  it("does not admit maintenance over a running owner or active installation", () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  it("does not admit maintenance over a running owner", () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const root = yield* directory
     yield* Effect.scoped(Effect.gen(function* () {
       yield* acquireApplicationOwner(root, { _tag: "Headless" })
       expect(yield* acquireApplicationMaintenance(root).pipe(Effect.isFailure)).toBe(true)
-    }))
-    yield* Effect.scoped(Effect.gen(function* () {
-      yield* acquireUpdateInstallationLease(root)
-      expect(yield* Effect.scoped(acquireApplicationMaintenance(root)).pipe(Effect.isFailure)).toBe(true)
     }))
     yield* acquireApplicationMaintenance(root)
   })).pipe(Effect.provide(nativeHostLayer(addon)))))
@@ -114,7 +108,7 @@ describe.skipIf(process.platform === "win32")("native application owner arbitrat
       if (first._tag !== "Owner") return yield* Effect.die("Expected initial owner")
       const intents = yield* Ref.make<ApplicationIntent[]>([])
       yield* serveApplicationControl(first.socketPath, { snapshot: Effect.succeed({ ...snapshot, owner: { _tag: "Desktop", tray: { _tag: "Registered" } } }),
-        login: noLogin, update: noUpdate, dispatch: intent => Ref.update(intents, values => [...values, intent]) })
+        login: noLogin, dispatch: intent => Ref.update(intents, values => [...values, intent]) })
       const second = yield* acquireApplicationOwner(root, { _tag: "Desktop", intent: "ShowWindow" })
       expect(second._tag).toBe("Forwarded")
       expect(yield* Ref.get(intents)).toEqual(["Observe", "ShowWindow"])
@@ -130,7 +124,7 @@ describe.skipIf(process.platform === "win32")("native application owner arbitrat
       if (first._tag !== "Owner") return yield* Effect.die("Expected initial owner")
       const intents = yield* Ref.make<ApplicationIntent[]>([])
       yield* serveApplicationControl(first.socketPath, { snapshot: Effect.succeed({ ...snapshot, owner: { _tag: "Headless", service } }),
-        login: noLogin, update: noUpdate, dispatch: intent => Ref.update(intents, values => [...values, intent]).pipe(
+        login: noLogin, dispatch: intent => Ref.update(intents, values => [...values, intent]).pipe(
           Effect.zipRight(intent === "Yield" ? Effect.forkDaemon(Scope.close(firstScope, Exit.void)) : Effect.void), Effect.asVoid),
       }).pipe(Effect.provideService(Scope.Scope, firstScope))
       const desktop = yield* acquireApplicationOwner(root, { _tag: "Desktop", intent: "ShowWindow" }).pipe(Effect.either, Effect.timeout("5 seconds"))
@@ -146,14 +140,14 @@ describe.skipIf(process.platform === "win32")("native application owner arbitrat
       yield* Effect.addFinalizer(() => Scope.close(serveScope, Exit.void))
       const serve = yield* acquireApplicationOwner(root, { _tag: "Headless" }).pipe(Effect.provideService(Scope.Scope, serveScope))
       if (serve._tag !== "Owner") return yield* Effect.die("Expected serve to own")
-      yield* serveApplicationControl(serve.socketPath, { snapshot: Effect.succeed(snapshot), login: noLogin, update: noUpdate,
+      yield* serveApplicationControl(serve.socketPath, { snapshot: Effect.succeed(snapshot), login: noLogin,
         dispatch: intent => intent === "Yield" ? Scope.close(serveScope, Exit.void).pipe(Effect.forkDaemon, Effect.asVoid) : Effect.void,
       }).pipe(Effect.provideService(Scope.Scope, serveScope))
       yield* Effect.scoped(acquireDesktopInstallation(root)).pipe(Effect.timeout("5 seconds"))
       const desktop = yield* acquireApplicationOwner(root, { _tag: "Headless" })
       if (desktop._tag !== "Owner") return yield* Effect.die("Expected a new owner")
       yield* serveApplicationControl(desktop.socketPath, { snapshot: Effect.succeed({ ...snapshot, owner: { _tag: "Desktop", tray: { _tag: "Registered" } } }),
-        login: noLogin, update: noUpdate, dispatch: () => Effect.void })
+        login: noLogin, dispatch: () => Effect.void })
       const refused = yield* Effect.scoped(acquireDesktopInstallation(root)).pipe(Effect.flip)
       expect(refused.message).toBe("Magnitude Desktop is still running. Fully quit the desktop app before retrying.")
     })).pipe(Effect.provide(nativeHostLayer(addon))))
@@ -167,7 +161,7 @@ describe.skipIf(process.platform === "win32")("native application owner arbitrat
       const first = yield* acquireApplicationOwner(root, { _tag: "Headless" }).pipe(Effect.provideService(Scope.Scope, firstScope))
       if (first._tag !== "Owner") return yield* Effect.die("Expected initial owner")
       const yielded = yield* Deferred.make<void>()
-      yield* serveApplicationControl(first.socketPath, { snapshot: Effect.succeed(snapshot), login: noLogin, update: noUpdate,
+      yield* serveApplicationControl(first.socketPath, { snapshot: Effect.succeed(snapshot), login: noLogin,
         dispatch: intent => intent === "Yield" ? Deferred.succeed(yielded, undefined).pipe(Effect.asVoid) : Effect.void,
       }).pipe(Effect.provideService(Scope.Scope, firstScope))
       const contender = yield* acquireApplicationOwner(root, { _tag: "Desktop", intent: "ShowWindow" }).pipe(Effect.forkScoped)

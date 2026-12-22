@@ -5,7 +5,6 @@ import { AcnRpcGroup } from "@magnitudedev/acn-protocol";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Cause, Chunk, Effect, Stream } from "effect";
-import { InferenceActivity } from "../inference-activity";
 import { ACN_VERSION } from "../version";
 import { makeHealthResponse } from "../identity";
 import { AcnServiceLifecycle } from "../service-lifecycle";
@@ -21,7 +20,6 @@ import { ServerSettings } from "../server-settings";
 import { AcnHarnessConnections } from "../harness-connections";
 import { SkillCatalog } from "../skills/service";
 import { AcnOwner, requestOwner, watchApplicationOwner } from "../application-owner";
-import { HuggingFaceAccount } from "../hugging-face-account";
 
 /** A file request's folder, where `~` is the home folder of the user running Magnitude. */
 const homeRelative = (cwd: string) => cwd === "~" ? homedir() : cwd.startsWith("~/") ? join(homedir(), cwd.slice(2)) : cwd;
@@ -35,7 +33,6 @@ export const AcnBoundaryLive = AcnRpcGroup.toLayer(Effect.gen(function* () {
     const fileSystemManager = yield* FileSystemManager;
     const fileMentionSearcher = yield* FileMentionSearcher;
     const servingUsage = yield* ServingUsage;
-    const inferenceActivity = yield* InferenceActivity;
     const changes = yield* AcnChanges;
     const modelCatalog = yield* ModelCatalog;
     const recommendations = yield* Recommendations;
@@ -46,7 +43,6 @@ export const AcnBoundaryLive = AcnRpcGroup.toLayer(Effect.gen(function* () {
     const harnessConnections = yield* AcnHarnessConnections;
     const skills = yield* SkillCatalog;
     const owner = yield* AcnOwner;
-    const huggingFace = yield* HuggingFaceAccount;
     const ownerRequest = (name: string, request: Parameters<typeof requestOwner>[0]) => observeRpcDefects(name, requestOwner(request).pipe(Effect.provideService(AcnOwner, owner)));
     // Observe programming defects without changing the Cause. Expected domain
     // failures stay typed, defects stay defects, and interruption is preserved.
@@ -145,14 +141,6 @@ export const AcnBoundaryLive = AcnRpcGroup.toLayer(Effect.gen(function* () {
       GetOnboarding: () => observeRpcDefects("GetOnboarding", serverSettings.onboarding),
       CompleteOnboarding: () => observeRpcDefects("CompleteOnboarding", serverSettings.completeOnboarding.pipe(Effect.as({}))),
 
-      // Hugging Face
-      GetHuggingFaceAccount: () => observeRpcDefects("GetHuggingFaceAccount", huggingFace.account),
-      StartHuggingFaceSignIn: () => observeRpcDefects("StartHuggingFaceSignIn", huggingFace.startBrowserSignIn),
-      StartHuggingFaceDeviceSignIn: () => observeRpcDefects("StartHuggingFaceDeviceSignIn", huggingFace.startDeviceSignIn),
-      GetHuggingFaceSignInAttempt: ({ attemptId }) => observeRpcDefects("GetHuggingFaceSignInAttempt", huggingFace.attemptOutcome(attemptId)),
-      CancelHuggingFaceSignIn: ({ attemptId }) => observeRpcDefects("CancelHuggingFaceSignIn", huggingFace.cancelSignIn(attemptId).pipe(Effect.as({}))),
-      SignOutOfHuggingFace: () => observeRpcDefects("SignOutOfHuggingFace", huggingFace.signOut.pipe(Effect.as({}))),
-
       // Harness connections
       WatchHarnessConnections: () => observeRpcStreamDefects("WatchHarnessConnections", harnessConnections.watch),
       ConnectHarness: request => observeRpcDefects("ConnectHarness", harnessConnections.connect(request)),
@@ -168,18 +156,7 @@ export const AcnBoundaryLive = AcnRpcGroup.toLayer(Effect.gen(function* () {
       SetSkillUse: ({ skill, use }) => observeRpcDefects("SetSkillUse", skills.setUse(skill, use).pipe(Effect.as({}))),
 
       // Application owner
-      GetServiceActivity: () => observeRpcDefects("GetServiceActivity", inferenceActivity.count.pipe(
-        Effect.map((inferenceRequests) => ({ inferenceRequests })),
-      )),
       WatchApplicationOwner: () => observeRpcStreamDefects("WatchApplicationOwner", watchApplicationOwner.pipe(Stream.provideService(AcnOwner, owner))),
-      CheckApplicationUpdate: () => ownerRequest("CheckApplicationUpdate", { _tag: "CheckUpdate" }),
-      DownloadApplicationUpdate: () => ownerRequest("DownloadApplicationUpdate", { _tag: "DownloadUpdate" }),
-      DiscardApplicationUpdate: () => ownerRequest("DiscardApplicationUpdate", { _tag: "DiscardUpdate" }),
-      InstallApplicationUpdate: () => ownerRequest("InstallApplicationUpdate", { _tag: "InstallUpdate" }),
-      InstallApplicationVersion: ({ version }) => ownerRequest("InstallApplicationVersion", { _tag: "InstallVersion", version }),
-      SetApplicationAutoDownload: ({ enabled }) => ownerRequest("SetApplicationAutoDownload", { _tag: "SetAutoDownload", enabled }),
-      SetApplicationUpdatePin: ({ version }) => ownerRequest("SetApplicationUpdatePin", { _tag: "SetUpdatePin", version }),
-      RefreshApplicationUpdateState: () => ownerRequest("RefreshApplicationUpdateState", { _tag: "RefreshUpdateState" }),
       SetLaunchAtLogin: ({ enabled }) => ownerRequest("SetLaunchAtLogin", { _tag: "SetLoginStartup", enabled }),
       RestartApplication: () => ownerRequest("RestartApplication", { _tag: "RestartService" }),
       QuitApplication: () => ownerRequest("QuitApplication", { _tag: "Quit" }),

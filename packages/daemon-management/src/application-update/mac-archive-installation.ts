@@ -1,7 +1,7 @@
 import type { UpdateRelease } from "@magnitudedev/release/hosted-update"
 import { Effect, Option, Schema } from "effect"
 import { join } from "node:path"
-import { ApplicationUpdateFailed } from "./application-update"
+import { ApplicationUpdateFailed } from "./application-update-failure"
 import { GuardedCommand } from "@magnitudedev/utils/guarded-command"
 import { MacApplicationInstallation } from "../desktop-native/mac-update-installation"
 import { MAC_UPDATE_PERMISSION_DENIED_MESSAGE, MacUpdateFilesystem } from "../desktop-native/mac-update-filesystem"

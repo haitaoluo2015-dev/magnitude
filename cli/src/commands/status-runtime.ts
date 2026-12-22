@@ -1,5 +1,4 @@
-import { applicationDataDirectory, desktopApplication, desktopIsolatedProfile, desktopServiceOrigin, readDesktopLoginStartup, updateDesktopApplication } from "../server/application"
-import { containerUpdateNotice } from "@magnitudedev/daemon-management/application-update"
+import { applicationDataDirectory, desktopApplication, desktopIsolatedProfile, desktopServiceOrigin, readDesktopLoginStartup } from "../server/application"
 import { readServerReach, renderServerReach, type ServerReach } from "../server/server-reach"
 import { formatLocalModelDisplayName, localModelResidency } from "@magnitudedev/client-common"
 import type { ApplicationOwner } from "@magnitudedev/sdk/desktop-host"
@@ -21,14 +20,12 @@ interface ServiceStatusPresentation {
   readonly status: "Stopped" | "Starting" | "Ready" | "Stopping" | "Failed" | "CleanupFailed"
   readonly address: string
   readonly version: Option.Option<string>
-  readonly pinnedVersion?: Option.Option<string>
   readonly startsAutomaticallyOnLogin: Option.Option<boolean>
   readonly activeModel: { readonly _tag: "Unavailable" } | { readonly _tag: "Observed"; readonly model: Option.Option<ActiveModel> }
   readonly owner: Option.Option<ApplicationOwner>
   readonly reach: Option.Option<ServerReach>
   readonly elsewhere: Option.Option<Elsewhere>
   readonly retrying: Option.Option<StartupRetry>
-  readonly imageNotice: Option.Option<string>
 }
 
 /** A startup step that failed and runs again on its own, as the service reported it when status was read. */
@@ -120,20 +117,12 @@ const ownStatus = desktopApplication.observe.pipe(
     const reach = state?._tag === "Ready" ? applicationDataDirectory.pipe(
       Effect.flatMap(dataDirectory => readServerReach({ endpoint: origin, dataDirectory, service: false })), Effect.option)
       : Effect.succeed(Option.none<ServerReach>())
-    const updateStatus = Option.isSome(snapshot) ? updateDesktopApplication("status").pipe(
-      Effect.map(result => Option.some(result.state)),
-      Effect.timeout("2 seconds"), Effect.orElseSucceed(() => Option.none())) : Effect.succeed(Option.none())
-    return Effect.all({ model: activeModel, reach, updateStatus, now: Clock.currentTimeMillis, login: Option.isSome(snapshot) && snapshot.value.owner._tag === "Desktop" ? readDesktopLoginStartup.pipe(Effect.map(state => state._tag === "Enabled" ? Option.some(true) : state._tag === "Disabled" ? Option.some(false) : Option.none<boolean>()), Effect.orElseSucceed(() => Option.none<boolean>())) : Effect.succeed(Option.none<boolean>()) }, { concurrency: "unbounded" }).pipe(Effect.map(({ model, login, reach, updateStatus, now }): ServiceStatusPresentation => {
-      const imageNotice = Option.flatMap(updateStatus, state =>
-        state.transfer._tag === "ImageAvailable" ? Option.some(containerUpdateNotice(state.transfer.version, state.transfer.image)) : Option.none<string>())
-      const pinnedVersion = Option.flatMap(updateStatus, state =>
-        state.preference._tag === "Known" ? state.preference.pinnedVersion : Option.none<string>())
+    return Effect.all({ model: activeModel, reach, now: Clock.currentTimeMillis, login: Option.isSome(snapshot) && snapshot.value.owner._tag === "Desktop" ? readDesktopLoginStartup.pipe(Effect.map(state => state._tag === "Enabled" ? Option.some(true) : state._tag === "Disabled" ? Option.some(false) : Option.none<boolean>()), Effect.orElseSucceed(() => Option.none<boolean>())) : Effect.succeed(Option.none<boolean>()) }, { concurrency: "unbounded" }).pipe(Effect.map(({ model, login, reach, now }): ServiceStatusPresentation => {
       return {
         status: state?._tag ?? "Stopped", address,
         version: state?._tag === "Ready" ? Option.some(String(state.health.version)) : Option.none(),
-        pinnedVersion,
         startsAutomaticallyOnLogin: login, activeModel: model,
-        owner: Option.map(snapshot, value => value.owner), reach, elsewhere: Option.none(), imageNotice,
+        owner: Option.map(snapshot, value => value.owner), reach, elsewhere: Option.none(),
         retrying: state?._tag === "Starting" ? Option.flatMap(state.health, health => startupRetry(health, now)) : Option.none(),
       }
     }))
@@ -172,16 +161,10 @@ export const renderStatus = (status: ServiceStatusPresentation): string => [
     `  Tray            ${status.owner.value.tray._tag === "Unavailable" ? `Unavailable · ${status.owner.value.tray.message}` : status.owner.value.tray._tag}`,
     `  Starts at login ${Option.match(status.startsAutomaticallyOnLogin, { onNone: () => "Unavailable", onSome: value => value ? "Yes" : "No" })}`,
   ] : []),
-  ...(Option.isSome(status.version) ? (() => {
-    const runningVersion = status.version.value
-    return [
-      `  Version         ${Option.match(status.pinnedVersion ?? Option.none(), {
-        onNone: () => runningVersion,
-        onSome: pinned => pinned === runningVersion ? `${runningVersion} (pinned)` : `${runningVersion} (pinned to ${pinned})`,
-      })}`,
-      `  Address         ${listeningAddress(status)}`,
-    ]
-  })() : []),
+  ...(Option.isSome(status.version) ? [
+    `  Version         ${status.version.value}`,
+    `  Address         ${listeningAddress(status)}`,
+  ] : []),
   ...(status.status === "Ready" ? [`  Active model    ${status.activeModel._tag === "Unavailable" ? "Unavailable" : Option.match(status.activeModel.model, {
     onNone: () => "None",
     onSome: (model) => model.status === "Ready"
@@ -189,7 +172,6 @@ export const renderStatus = (status: ServiceStatusPresentation): string => [
       : `${model.displayName} - ${model.status}`,
   })}`] : []),
   ...Option.match(status.reach, { onNone: () => [], onSome: reach => ["", ...renderServerReach(reach).map(line => `  ${line}`)] }),
-  ...Option.match(status.imageNotice, { onNone: () => [], onSome: notice => ["", notice] }),
   ...Option.match(status.elsewhere, { onNone: () => [], onSome: other => other._tag === "OtherAccount" ? ["",
     `Magnitude is running on this computer for another account (${other.account}). This account can't see or control it;`,
     "that account can quit it."]

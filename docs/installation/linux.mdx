@@ -62,10 +62,10 @@ For a server, or any machine that serves without the desktop app:
 curl -fsSL https://magnitude.dev/install.sh | sh
 ```
 
-This installs only the CLI, into `~/.magnitude/cli`, with the `magnitude` command in `~/.magnitude/bin`. It needs no `sudo`, no package manager and no graphical session, and updates itself while `magnitude serve` runs. Open a new shell, then run `magnitude serve`. To keep it running in the background, see [CLI only](/installation/cli-only#keep-it-running-in-the-background).
+This installs only the CLI, into `~/.magnitude/cli`, with the `magnitude` command in `~/.magnitude/bin`. It needs no `sudo`, no package manager and no graphical session. Open a new shell, then run `magnitude serve`. To keep it running in the background, see [CLI only](/installation/cli-only#keep-it-running-in-the-background).
 
-## Updates and removal
+## Upgrading and removal
 
-App updates use your system package manager. Click **Restart to update** to install a downloaded update; at your desktop it installs without a password, while over SSH it asks for administrator authentication. Use **Settings → About** to check for updates, pin the current version, or select another release (stored as `"pinnedVersion"` in `~/.magnitude/config.json`). Downgrading the Linux desktop package requires administrator authorization in a terminal: stop Magnitude and run `magnitude update install <version>`, or run `curl -fsSL https://magnitude.dev/install.sh | sh -s -- --desktop --version <version>`. A CLI-only install updates and switches versions in place; see [CLI only](/installation/cli-only#updates).
+Magnitude stays on the version it was installed with. To upgrade, install a newer release explicitly: for the desktop package, install the new package from https://magnitude.dev/download; for a CLI-only install, rerun the installer (`curl -fsSL https://magnitude.dev/install.sh | sh`, or with `--version <version>` to choose a release). See [CLI only](/installation/cli-only#upgrading).
 
 Remove Magnitude through your distribution's software manager. Downloaded models and settings live in `~/.magnitude` and are separate from the installed application package. To remove a CLI-only install, see [CLI only](/installation/cli-only#uninstall).

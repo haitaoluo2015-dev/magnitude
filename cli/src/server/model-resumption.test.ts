@@ -12,7 +12,7 @@ afterEach(() => { for (const directory of directories.splice(0)) rmSync(director
 const stateDirectory = () => { const directory = mkdtempSync(join(tmpdir(), "model-resumption-")); directories.push(directory); return directory }
 const modelId = (value: string) => value as ModelId
 
-describe("loading models again across updates and Headless <-> Desktop handoffs", () => {
+describe("loading models again across restarts and Headless <-> Desktop handoffs", () => {
   it("does nothing when no models were recorded", async () => {
     const lines: string[] = []
     await Effect.runPromise(resumeResidentModels("http://127.0.0.1:1", stateDirectory(), line => Effect.sync(() => { lines.push(line) })).pipe(Effect.provide(BunContext.layer)))
@@ -20,7 +20,7 @@ describe("loading models again across updates and Headless <-> Desktop handoffs"
   })
   it("removes a record left by an update that never restarted without loading its models", async () => {
     const directory = stateDirectory()
-    const file = join(directory, "models-after-update.json")
+    const file = join(directory, "models-before-restart.json")
     writeFileSync(file, JSON.stringify({ recordedAt: Date.now() - 60 * 60_000, models: ["lfm3-1.7b:gguf:q4-qat"] }))
     const lines: string[] = []
     await Effect.runPromise(resumeResidentModels("http://127.0.0.1:1", directory, line => Effect.sync(() => { lines.push(line) })).pipe(Effect.provide(BunContext.layer)))
@@ -29,7 +29,7 @@ describe("loading models again across updates and Headless <-> Desktop handoffs"
   })
   it("keeps the last record while the desktop app does not answer", async () => {
     const directory = stateDirectory()
-    const file = join(directory, "models-after-update.json")
+    const file = join(directory, "models-before-restart.json")
     const record = JSON.stringify({ recordedAt: Date.now(), after: "Desktop", models: ["lfm3-1.7b:gguf:q4-qat"] })
     writeFileSync(file, record)
     const result = await Effect.runPromise(recordResidentModels("http://127.0.0.1:1", directory, "Desktop").pipe(Effect.either, Effect.provide(BunContext.layer)))
@@ -58,14 +58,14 @@ describe("loading models again across updates and Headless <-> Desktop handoffs"
       directory,
       line => Effect.sync(() => { lines.push(line) }),
       {
-        reasons: ["Headless", "Update", "Restart"],
+        reasons: ["Headless", "Restart"],
         loadModel: (_endpoint, id) => Effect.sync(() => { loaded.push(id) }),
       },
     ).pipe(Effect.provide(BunContext.layer)))
 
     expect(loaded).toEqual([resident])
     expect(lines).toEqual([`Loading ${resident} again after taking over from the background server.`])
-    expect(existsSync(join(directory, "models-after-update.json"))).toBe(false)
+    expect(existsSync(join(directory, "models-before-restart.json"))).toBe(false)
   })
   it("resumes Desktop models when Headless takes back over, without auto-reloading after an explicit standalone Desktop quit", async () => {
     const resident = modelId("local:lfm3-1.7b-q4_qat:deadbeef1234")
@@ -88,10 +88,10 @@ describe("loading models again across updates and Headless <-> Desktop handoffs"
     }).pipe(Effect.provide(BunContext.layer)))
     const loadedDesktop: ModelId[] = []
     await Effect.runPromise(resumeResidentModels("http://127.0.0.1:1", dirB, () => Effect.void, {
-      reasons: ["Headless", "Update", "Restart"],
+      reasons: ["Headless", "Restart"],
       loadModel: (_endpoint, id) => Effect.sync(() => { loadedDesktop.push(id) }),
     }).pipe(Effect.provide(BunContext.layer)))
     expect(loadedDesktop).toEqual([])
-    expect(existsSync(join(dirB, "models-after-update.json"))).toBe(false)
+    expect(existsSync(join(dirB, "models-before-restart.json"))).toBe(false)
   })
 })

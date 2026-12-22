@@ -27,8 +27,6 @@ import {
 import { cn } from "@/lib/utils"
 import { Button, buttonVariants } from "../ui/button"
 import { Input } from "../ui/input"
-import { DeviceCodePanel, type DeviceCode } from "../hugging-face"
-import type { NoticeContent } from "../error-notice"
 import { HuggingFaceLogo, type ModelLab } from "../model-logo"
 import {
   Badge,
@@ -762,57 +760,26 @@ function MagnitudePicksSection({
   )
 }
 
-/** Hugging Face account state and sign-in trigger for gated search result cards. */
-export interface ExploreHuggingFaceAccess {
-  readonly state: "SignedOut" | "SigningIn" | "SignedIn"
-  readonly starting: boolean
-  readonly failure?: NoticeContent | undefined
-  readonly deviceCode?: DeviceCode | undefined
-  readonly onSignIn: () => void
-  readonly onCopyCode?: () => Promise<boolean>
-  readonly onOpenVerification?: () => void
-}
-
 /** A search result whose check failed or ran out of time: its name, why when it is gated, and the action to unblock it. */
-function UncheckedCard({ repository, name, lab, gated, retrying, retry, huggingFace, showSignInFeedback, onStartSignIn }: {
+function UncheckedCard({ repository, name, lab, gated, retrying, retry }: {
   repository: string; name: string; lab: ModelLab | undefined; gated: boolean; retrying: boolean; retry: () => void
-  huggingFace?: ExploreHuggingFaceAccess | undefined
-  showSignInFeedback: boolean
-  onStartSignIn: () => void
 }) {
   const t = useT()
-  const hfState = huggingFace?.state ?? "SignedIn"
-  const description = !gated
-    ? t("Couldn't check how this runs here.")
-    : hfState === "SignedOut"
-      ? <>{t("Gated on Hugging Face. Sign in and")}{" "}<RepositoryLink repository={repository}>{t("accept its terms")}</RepositoryLink>{" "}{t("to check this model.")}</>
-      : hfState === "SigningIn"
-        ? <>{t("Gated on Hugging Face. Finish signing in, then")}{" "}<RepositoryLink repository={repository}>{t("accept its terms")}</RepositoryLink>{" "}{t("to check this model.")}</>
-        : t("Gated on Hugging Face. Accept its terms on Hugging Face to check this model.")
+  const description = gated
+    ? t("Gated on Hugging Face. Accept its terms on Hugging Face to check this model.")
+    : t("Couldn't check how this runs here.")
   const actions = !gated
     ? <Button size="sm" variant="outline" disabled={retrying} onClick={retry}>
         {retrying ? <><CircleNotchIcon aria-hidden="true" className="motion-safe:animate-spin" />{t("Checking…")}</> : t("Try again")}
       </Button>
-    : hfState === "SignedOut" && huggingFace
-      ? <Button size="sm" variant="outline" disabled={retrying || huggingFace.starting} onClick={onStartSignIn}>
-          {retrying
-            ? <><CircleNotchIcon aria-hidden="true" className="motion-safe:animate-spin" />{t("Checking…")}</>
-            : huggingFace.starting
-              ? <><CircleNotchIcon aria-hidden="true" className="motion-safe:animate-spin" />{t("Signing in…")}</>
-              : t("Sign in")}
+    : <span className="flex shrink-0 items-center gap-1.5">
+        <a href={huggingFaceRepositoryUrl(repository)} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          {t("Accept terms")}<ArrowUpRightIcon aria-hidden="true" />
+        </a>
+        <Button size="sm" variant="ghost" disabled={retrying} onClick={retry}>
+          {retrying ? <><CircleNotchIcon aria-hidden="true" className="motion-safe:animate-spin" />{t("Checking…")}</> : t("Check again")}
         </Button>
-      : hfState === "SigningIn"
-        ? <Button size="sm" variant="outline" disabled>
-            <CircleNotchIcon aria-hidden="true" className="motion-safe:animate-spin" />{t("Signing in…")}
-          </Button>
-        : <span className="flex shrink-0 items-center gap-1.5">
-            <a href={huggingFaceRepositoryUrl(repository)} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
-              {t("Accept terms")}<ArrowUpRightIcon aria-hidden="true" />
-            </a>
-            <Button size="sm" variant="ghost" disabled={retrying} onClick={retry}>
-              {retrying ? <><CircleNotchIcon aria-hidden="true" className="motion-safe:animate-spin" />{t("Checking…")}</> : t("Check again")}
-            </Button>
-          </span>
+      </span>
   return <div className={cn(cardClass, "px-4 py-3")}>
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4">
       <LabMark lab={lab} className="size-10" />
@@ -822,16 +789,6 @@ function UncheckedCard({ repository, name, lab, gated, retrying, retry, huggingF
       </span>
       {actions}
     </div>
-    {gated && showSignInFeedback && hfState === "SignedOut" && huggingFace?.failure && (
-      <p role="alert" className="mt-2 pl-14 text-xs text-red-600 dark:text-red-400">
-        {huggingFace.failure.title}. {huggingFace.failure.description}
-      </p>
-    )}
-    {gated && showSignInFeedback && hfState === "SigningIn" && huggingFace?.deviceCode && huggingFace.onCopyCode && huggingFace.onOpenVerification && (
-      <div className="pl-14">
-        <DeviceCodePanel key={huggingFace.deviceCode.attemptId} code={huggingFace.deviceCode} onCopy={huggingFace.onCopyCode} onOpen={huggingFace.onOpenVerification} />
-      </div>
-    )}
   </div>
 }
 
@@ -903,7 +860,6 @@ export function ExploreView({
   contexts,
   notices,
   useOpened,
-  huggingFace,
   onExpand,
   onPrefetch,
   popularTab = "popular",
@@ -921,7 +877,6 @@ export function ExploreView({
   contexts?: (model: OfferedModel, quant: QuantView) => ReactNode
   notices?: (model: OfferedModel, quant: QuantView) => ReactNode
   useOpened: (model: OfferedModel, open: boolean, inspectCatalogRepo?: boolean) => OfferedModel
-  huggingFace?: ExploreHuggingFaceAccess | undefined
   onExpand?: (key: string | null) => void
   onPrefetch?: (key: string) => void
   popularTab?: PopularHuggingFaceTab
@@ -934,7 +889,6 @@ export function ExploreView({
   const [expandedPick, setExpandedPick] = useState<string | null>(null)
   const [showAllPickQuants, setShowAllPickQuants] = useState(false)
   const [quantChoices, setQuantChoices] = useState<Readonly<Record<string, string>>>({})
-  const [signInSource, setSignInSource] = useState<string | null>(null)
   const [sort, setSort] = useState<ExploreModelSort>(defaultSort)
   const [performanceFilter, setPerformanceFilter] = useState<ModelPerformanceFilter>(defaultFilter)
   const expanded = chosen ?? null
@@ -1020,9 +974,6 @@ export function ExploreView({
             gated={row.gated}
             retrying={row.retrying}
             retry={row.retry}
-            huggingFace={huggingFace}
-            showSignInFeedback={signInSource === row.key}
-            onStartSignIn={() => { setSignInSource(row.key); huggingFace?.onSignIn() }}
           />
         : card(row.model, undefined, row.prefetched))}
     </div>

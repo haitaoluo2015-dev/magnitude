@@ -6,7 +6,7 @@ import { downloadFailureText } from "./hugging-face-access"
 import { renderModelDetail, renderModelsList } from "./models-status-runtime"
 import { renderCommandError } from "./output"
 
-const SIGN_IN = "Sign in to Hugging Face to use this model. Run `magnitude hf login`."
+const SIGN_IN = "This model is private or gated, so Magnitude can't download it."
 const ACCEPT_TERMS = `Accept this model's terms on Hugging Face: https://huggingface.co/${TEST_REPOSITORY} — then try again. Some models also need the author's approval.`
 
 describe("a gated repository refused by Hugging Face", () => {
@@ -40,7 +40,7 @@ describe("a gated repository refused by Hugging Face", () => {
     expect(detail).toMatch(new RegExp(`Reason\\s+${ACCEPT_TERMS.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`))
   })
 
-  it("asks a catalog model's failed download to sign in", () => {
+  it("words a gated repository the same way the products do", () => {
     const installed = makeInstalledCatalogModel()
     const model = { ...installed, acquisitionState: { _tag: "InstallFailed" as const, failure: { _tag: "HuggingFaceAccessRequired" as const, access: "SignIn" as const } } }
     expect(renderModelsList({ models: [model], unsupported: [], hidden: [], all: false, preparation: makePreparation(), warnings: [] })).toContain(`Failed - ${SIGN_IN}`)

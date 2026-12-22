@@ -1,6 +1,6 @@
 import * as Command from "@effect/platform/Command"
 import * as FileSystem from "@effect/platform/FileSystem"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { availableParallelism } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -12,7 +12,6 @@ import { LINUX_GLIBC_MINIMUM, LinuxPackageFormat, linuxPackageArchitecture, linu
 import { linuxDesktopInstaller } from "../../src/targets"
 import { refreshDesktopDatabase, reloadSystemd, removeServerGrant, renderLinuxMaintainerScripts, renderPacmanInstallScript, writeConvertedServerUnit } from "./linux-maintainer-scripts"
 import { verifyLinuxElfDirectory } from "./linux-elf"
-import { linuxPolkitActions, linuxSystemFiles } from "./linux-system-files"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..")
 const PackageFields = {
@@ -55,19 +54,6 @@ export const preferLightTrashHelper = (control: string) => control.includes(`, $
   ? Effect.succeed(control.replace(`, ${electronTrashHelpers}`, ", libglib2.0-bin | gvfs | trash-cli | kde-cli-tools | kde-runtime"))
   : Effect.fail(new DesktopBuildFailed({ message: "Debian package metadata no longer lists Electron's trash helpers as expected" }))
 
-/** Directory modes are explicit so the builder's umask never reaches the package. */
-const installLinuxSystemFiles = (tree: string) => Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  for (const file of linuxSystemFiles) {
-    yield* fs.makeDirectory(dirname(join(tree, file.path)), { recursive: true })
-    for (let directory = dirname(file.path); directory !== "."; directory = dirname(directory)) {
-      yield* fs.chmod(join(tree, directory), 0o755)
-    }
-    yield* fs.copyFile(file.source, join(tree, file.path))
-    yield* fs.chmod(join(tree, file.path), file.mode)
-  }
-})
-
 export const validateLinuxPayloadPermissions = (format: LinuxPackageFormat, listing: string) => Effect.gen(function* () {
   const prefix = `/usr/lib/${LINUX_DESKTOP_PACKAGE_NAME}`
   const rows = listing.split("\n").filter(line => format === "deb" ? line.includes(` .${prefix}/`)
@@ -89,34 +75,13 @@ export const validateLinuxPayloadPermissions = (format: LinuxPackageFormat, list
   })) return yield* new DesktopBuildFailed({ message: "Linux application payload must be root-owned without group or other write access" })
 })
 
-const symbolicMode = (mode: string) => mode.length !== 10 ? -1 : [...mode.slice(1)].reduce((bits, flag, index) =>
-  bits | (flag === "-" ? 0 : 1 << (8 - index)), 0)
-
-/** Every package ships the same root-owned system files, and never a sudoers rule. */
-export const validateLinuxSystemFiles = (paths: readonly string[], entry: (path: string) => Option.Option<{ readonly mode: number; readonly owner: string }>) => Effect.gen(function* () {
+/** No Linux installer may contain global build-ID links that can conflict with another application, or a sudoers rule. */
+export const validateLinuxInstallerContents = (paths: readonly string[]) => Effect.gen(function* () {
   if (paths.some(path => path === "usr/lib/.build-id" || path.startsWith("usr/lib/.build-id/"))) {
     return yield* new DesktopBuildFailed({ message: "Linux installer must not contain global build-ID links that can conflict with other applications" })
   }
   if (paths.some(path => path === "etc/sudoers.d" || path.startsWith("etc/sudoers.d/") || path === "etc/sudoers")) {
     return yield* new DesktopBuildFailed({ message: "Linux installer must not contain a sudoers rule" })
-  }
-  for (const file of linuxSystemFiles) {
-    const found = entry(file.path)
-    if (Option.isNone(found) || found.value.owner !== "root/root" || found.value.mode !== file.mode) {
-      return yield* new DesktopBuildFailed({ message: `Linux installer must contain root-owned /${file.path}` })
-    }
-  }
-})
-
-/**
- * A password-free Polkit action may name only its own wrapper. Polkit before 0.106 ignores argument
- * annotations, so the program path is the action's whole restriction.
- */
-export const validateLinuxPolkitPolicy = (policy: string, wrapper: string) => Effect.gen(function* () {
-  const annotations = [...policy.matchAll(/<annotate\s+key="([^"]*)"\s*>([^<]*)<\/annotate>/g)].map(([, key, value]) => `${key}=${value}`)
-  if ((policy.match(/<action\b/g) ?? []).length !== 1 || (policy.match(/<annotate\b/g) ?? []).length !== 1 || annotations.length !== 1
-    || annotations[0] !== `org.freedesktop.policykit.exec.path=${wrapper}`) {
-    return yield* new DesktopBuildFailed({ message: `A Linux Polkit action must name only ${wrapper}` })
   }
 })
 
@@ -182,10 +147,7 @@ export const validateLinuxDesktopInstaller = (options: {
     if (![".PKGINFO", ".MTREE", ".INSTALL", pacmanHookPath, pacmanBeginScriptPath].every(path => entries.has(path))) {
       return yield* new DesktopBuildFailed({ message: "Pacman installer is missing its metadata or installation admission hook" })
     }
-    yield* validateLinuxSystemFiles([...entries.keys()].map(path => path.replace(/\/$/, "")), path => Option.fromNullable(entries.get(path)).pipe(Option.map(row => {
-      const [mode, owner, group] = row.split(" ")
-      return { mode: symbolicMode(mode ?? ""), owner: `${owner}/${group}` }
-    })))
+    yield* validateLinuxInstallerContents([...entries.keys()].map(path => path.replace(/\/$/, "")))
     const mtree = yield* Command.make("bsdtar", "-xOf", options.file, ".MTREE").pipe(
       Command.pipeTo(Command.make("gzip", "-dc")), Command.string)
     yield* validatePacmanMetadataModes(entries, mtree)
@@ -199,22 +161,15 @@ export const validateLinuxDesktopInstaller = (options: {
       return yield* new DesktopBuildFailed({ message: "Debian installer must contain a root-owned mode-04755 Chromium sandbox helper" })
     }
     const paths = listing.split("\n").flatMap(line => /\s\.\/(\S.*?)\/?(?: -> .*)?$/.exec(line)?.[1] ?? [])
-    yield* validateLinuxSystemFiles(paths, path => Option.fromNullable(listing.split("\n").find(line => line.endsWith(` ./${path}`))).pipe(Option.map(line => {
-      const [mode, owner] = line.trim().split(/\s+/)
-      return { mode: symbolicMode(mode ?? ""), owner: owner ?? "" }
-    })))
+    yield* validateLinuxInstallerContents(paths)
   } else {
     const listing = yield* Command.make("rpm", "-qp", "--qf", "[%{FILENAMES} %{FILEMODES:octal} %{FILEUSERNAME} %{FILEGROUPNAME}\n]", options.file).pipe(Command.string)
     yield* validateLinuxPayloadPermissions("rpm", listing)
     if (!listing.split("\n").includes(`/usr/lib/${LINUX_DESKTOP_PACKAGE_NAME}/chrome-sandbox 104755 root root`)) {
       return yield* new DesktopBuildFailed({ message: "RPM installer must contain a root-owned mode-04755 Chromium sandbox helper" })
     }
-    const systemListing = yield* Command.make("rpm", "-qp", "--qf", "[%{FILENAMES} %{FILEMODES:octal} %{FILEUSERNAME} %{FILEGROUPNAME}\n]", options.file).pipe(Command.string)
-    const paths = systemListing.split("\n").map(line => line.slice(1, line.indexOf(" ")))
-    yield* validateLinuxSystemFiles(paths, path => Option.fromNullable(systemListing.split("\n").find(line => line.startsWith(`/${path} `))).pipe(Option.map(line => {
-      const [, mode, owner, group] = line.split(" ")
-      return { mode: Number.parseInt(mode ?? "", 8) & 0o7777, owner: `${owner}/${group}` }
-    })))
+    const paths = listing.split("\n").map(line => line.slice(1, line.indexOf(" ")))
+    yield* validateLinuxInstallerContents(paths)
   }
 })
 
@@ -240,9 +195,7 @@ const buildElectronInstaller = (options: LinuxInstallerOptions & { readonly form
   const specTemplate = join(stage, "desktop.spec.ejs")
   const spec = yield* fs.readFileString(join(root, "packages/release/resources/linux/desktop.spec.ejs"))
   yield* fs.writeFileString(specTemplate, spec.replaceAll("@MAGNITUDE_INSTALL_BEGIN@", begin).replaceAll("@MAGNITUDE_INSTALL_END@", end).replaceAll("@MAGNITUDE_REMOVE_SERVER_GRANT@", removeServerGrant)
-    .replaceAll("@MAGNITUDE_CONVERT_SERVER_UNIT@", writeConvertedServerUnit).replaceAll("@MAGNITUDE_RELOAD_SYSTEMD@", reloadSystemd).replaceAll("@MAGNITUDE_REFRESH_DESKTOP_DATABASE@", refreshDesktopDatabase)
-    .replaceAll("@MAGNITUDE_SYSTEM_INSTALL@", linuxSystemFiles.map(file => `install -D -m ${file.mode.toString(8).padStart(4, "0")} '${file.source}' '%{buildroot}/${file.path}'`).join("\n"))
-    .replaceAll("@MAGNITUDE_SYSTEM_FILES@", linuxSystemFiles.map(file => `%attr(${file.mode.toString(8).padStart(4, "0")},root,root) /${file.path}`).join("\n")))
+    .replaceAll("@MAGNITUDE_CONVERT_SERVER_UNIT@", writeConvertedServerUnit).replaceAll("@MAGNITUDE_RELOAD_SYSTEMD@", reloadSystemd).replaceAll("@MAGNITUDE_REFRESH_DESKTOP_DATABASE@", refreshDesktopDatabase))
   const desktopTemplate = join(stage, "magnitude.desktop.ejs")
   yield* fs.writeFileString(desktopTemplate, linuxDesktopEntry)
   const metadata = {
@@ -284,7 +237,6 @@ const buildElectronInstaller = (options: LinuxInstallerOptions & { readonly form
     const control = join(contents, "DEBIAN/control")
     yield* fs.writeFileString(control, yield* preferLightTrashHelper(yield* fs.readFileString(control)))
     yield* fs.symlink(`../lib/${LINUX_DESKTOP_PACKAGE_NAME}/resources/magnitude`, join(contents, "usr/bin/magnitude"))
-    yield* installLinuxSystemFiles(contents)
     // Copied Electron directories can retain the builder's group-writable mode.
     // Normalize the final package tree, including directories created by the installer.
     const application = join(contents, "usr/lib", LINUX_DESKTOP_PACKAGE_NAME)
@@ -330,10 +282,8 @@ const buildPacmanPackage = (options: LinuxInstallerOptions, stage: string, paylo
   yield* run("Could not protect the pacman package tree", "find", "usr", "-type", "d", "-exec", "chmod", "0755", "{}", "+")
   yield* run("Could not protect the pacman package tree", "find", "usr", "-type", "f", "-exec", "chmod", "go-w", "{}", "+")
   yield* fs.chmod(join(tree, pacmanBeginScriptPath), 0o755)
-  yield* installLinuxSystemFiles(tree)
   yield* fs.chmod(join(tree, "usr/lib", LINUX_DESKTOP_PACKAGE_NAME, "chrome-sandbox"), 0o4755)
-  // The tree has an etc only when a system file installs there; bsdtar fails on a missing path.
-  const roots = (yield* fs.exists(join(tree, "etc"))) ? ["etc", "usr"] as const : ["usr"] as const
+  const roots = ["usr"] as const
   const size = yield* Command.make("du", "-sbc", ...roots).pipe(Command.workingDirectory(tree), Command.string)
   const info = [
     "# Generated by Magnitude release packaging",
@@ -361,7 +311,6 @@ const buildPacmanPackage = (options: LinuxInstallerOptions, stage: string, paylo
 /** Package an already assembled, matched app/service. Publication requires native consumer acceptance. */
 export const buildLinuxDesktopInstaller = (options: LinuxInstallerOptions) => Effect.scoped(Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
-  for (const action of linuxPolkitActions) yield* validateLinuxPolkitPolicy(yield* fs.readFileString(action.policy), action.wrapper)
   const stage = yield* fs.makeTempDirectoryScoped({ prefix: `magnitude-desktop-${options.format}-` })
   const payload = join(stage, "application")
   yield* fs.copy(resolve(options.app), payload)

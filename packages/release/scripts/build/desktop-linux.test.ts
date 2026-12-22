@@ -1,13 +1,12 @@
 import { BunContext } from "@effect/platform-bun"
-import { Effect, Option } from "effect"
+import { Effect } from "effect"
 import { spawnSync } from "node:child_process"
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gunzipSync } from "node:zlib"
 import { describe, expect, it } from "vitest"
-import { buildLinuxDesktopInstaller, linuxDesktopEntry, mtreeFileModes, preferLightTrashHelper, validateLinuxPayloadPermissions, validateLinuxSystemFiles, validateLinuxPolkitPolicy, validatePacmanMetadataModes } from "./desktop-linux"
-import { linuxPolkitActions, linuxSystemFiles } from "./linux-system-files"
+import { buildLinuxDesktopInstaller, linuxDesktopEntry, mtreeFileModes, preferLightTrashHelper, validateLinuxInstallerContents, validateLinuxPayloadPermissions, validatePacmanMetadataModes } from "./desktop-linux"
 import { linuxDesktopInstaller } from "../../src/targets"
 
 describe("Linux prerelease asset names", () => {
@@ -74,103 +73,17 @@ describe("Debian dependencies", () => {
   })
 })
 
-describe("Linux system files", () => {
-  const listing = new Map<string, { mode: number; owner: string }>(linuxSystemFiles.map(file => [file.path, { mode: file.mode, owner: "root/root" }]))
-  const validate = (entries: Map<string, { mode: number; owner: string }>, paths: readonly string[] = [...entries.keys()]) =>
-    Effect.runPromise(validateLinuxSystemFiles(paths, path => Option.fromNullable(entries.get(path))))
-  it("accepts the root-owned Polkit action and its wrapper", async () => {
-    await expect(validate(listing)).resolves.toBeUndefined()
+describe("Linux installer contents", () => {
+  const application = ["usr/lib/magnitude-desktop", "usr/lib/magnitude-desktop/chrome-sandbox", "usr/lib/magnitude-desktop/libEGL.so"]
+  const validate = (paths: readonly string[]) => Effect.runPromise(validateLinuxInstallerContents(paths))
+  it("accepts bundled binaries in the application directory", async () => {
+    await expect(validate(application)).resolves.toBeUndefined()
   })
   it.each(["usr/lib/.build-id", "usr/lib/.build-id/5c", "usr/lib/.build-id/5c/b76311ea91b4bc51b112829d8b06cd2398a6ba"])("rejects global build-ID entry %s", async path => {
-    await expect(validate(listing, [...listing.keys(), path])).rejects.toThrow("must not contain global build-ID links")
+    await expect(validate([...application, path])).rejects.toThrow("must not contain global build-ID links")
   })
-  it("accepts bundled binaries in the application directory", async () => {
-    await expect(validate(listing, [...listing.keys(), "usr/lib/magnitude-desktop/chrome-sandbox", "usr/lib/magnitude-desktop/libEGL.so"])).resolves.toBeUndefined()
-  })
-  it("rejects a group-writable policy", async () => {
-    await expect(validate(new Map([...listing, ["usr/share/polkit-1/actions/dev.magnitude.update.policy", { mode: 0o664, owner: "root/root" }]]))).rejects.toThrow("root-owned")
-  })
-  it.each(["magnitude-install-update"].flatMap(wrapper => [
-    [`a group-writable ${wrapper}`, wrapper, { mode: 0o775, owner: "root/root" }],
-    [`a setuid ${wrapper}`, wrapper, { mode: 0o4755, owner: "root/root" }],
-    [`a foreign-owned ${wrapper}`, wrapper, { mode: 0o755, owner: "builder/root" }],
-  ] as const))("rejects %s", async (_, wrapper, entry) => {
-    await expect(validate(new Map([...listing, [`usr/lib/magnitude-desktop/resources/${wrapper}`, entry]]))).rejects.toThrow("root-owned")
-  })
-  it.each(["dev.magnitude.update.policy", "magnitude-install-update"])("rejects a package missing %s", async name => {
-    await expect(validate(new Map([...listing].filter(([path]) => !path.includes(name))))).rejects.toThrow("root-owned")
-  })
-  it.each(["etc/sudoers.d/magnitude", "etc/sudoers.d"])("rejects a package that ships %s", async path => {
-    await expect(validate(listing, [...listing.keys(), path])).rejects.toThrow("must not contain a sudoers rule")
-  })
-  it("ships nothing under /etc", () => {
-    expect(linuxSystemFiles.some(file => file.path.startsWith("etc/"))).toBe(false)
-  })
-})
-
-describe("Linux password-free Polkit actions", () => {
-  const source = (name: string) => linuxSystemFiles.find(file => file.path.endsWith(name))!.source
-  const annotation = (key: string, value: string) => `<annotate key="org.freedesktop.policykit.exec.${key}">${value}</annotate>`
-  describe.each(linuxPolkitActions.map(action => [action.wrapper, action] as const))("action for %s", (wrapper, action) => {
-    const policy = readFileSync(action.policy, "utf8")
-    it("names only its wrapper for password-free authorization of the active session", async () => {
-      expect(policy).toContain("<allow_active>yes</allow_active>")
-      expect(policy).toContain("<allow_inactive>auth_admin</allow_inactive>")
-      expect(policy).toContain("<allow_any>auth_admin</allow_any>")
-      await expect(Effect.runPromise(validateLinuxPolkitPolicy(policy, wrapper))).resolves.toBeUndefined()
-    })
-    it.each([
-      ["the CLI itself", policy.replace(wrapper, "/usr/lib/magnitude-desktop/resources/magnitude")],
-      ["another wrapper", policy.replace(wrapper, "/usr/lib/magnitude-desktop/resources/magnitude-other")],
-      ["an argument annotation polkit 0.105 ignores", policy.replace("</annotate>", `</annotate>\n    ${annotation("argv1", "_install-application-update")}`)],
-      ["a second action", policy.replace("</policyconfig>", `${policy.slice(policy.indexOf("  <action"), policy.indexOf("</policyconfig>"))}</policyconfig>`)],
-      ["no program", policy.replace(/\s*<annotate[^\n]*\n/, "\n")],
-    ])("rejects an action naming %s", async (_, candidate) => {
-      await expect(Effect.runPromise(validateLinuxPolkitPolicy(candidate, wrapper))).rejects.toThrow("must name only")
-    })
-  })
-
-  const wrapperRunner = (name: string) => {
-    const root = mkdtempSync(join(tmpdir(), "magnitude-wrapper-"))
-    const cli = join(root, "magnitude")
-    const wrapper = join(root, name)
-    writeFileSync(cli, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
-    chmodSync(cli, 0o755)
-    const text = readFileSync(source(name), "utf8")
-    writeFileSync(wrapper, text.replace("exec /usr/lib/magnitude-desktop/resources/magnitude ", `exec ${cli} `))
-    const run = (...args: string[]) => {
-      const result = spawnSync("/bin/sh", [wrapper, ...args], { env: {} })
-      return { status: result.status, stdout: result.stdout.toString() }
-    }
-    return { text, run }
-  }
-
-  describe("installer wrapper", () => {
-    const { text, run } = wrapperRunner("magnitude-install-update")
-    it("runs the installed CLI by absolute path", () => {
-      expect(text.startsWith("#!/bin/sh\n")).toBe(true)
-      expect(text).toMatch(/^set -eu$/m)
-      expect(text.match(/^exec .*$/gm)).toEqual(['exec /usr/lib/magnitude-desktop/resources/magnitude _install-application-update "$@"'])
-    })
-    it.each([
-      [["/home/ada/.magnitude/updates/update.json"]],
-      [["/home/ada/.magnitude/updates/update.json", "--parent-stdin"]],
-    ])("passes %j to the installer entry", args => {
-      expect(run(...args)).toEqual({ status: 0, stdout: `${["_install-application-update", ...args].join("\n")}\n` })
-    })
-    it.each([
-      [[]],
-      [["updates/update.json"]],
-      [["--help"]],
-      [["_server-remove"]],
-      [["serve", "/a"]],
-      [["/a/updates/update.json", "--force"]],
-      [["/a/updates/update.json", "--parent-stdin", "x"]],
-      [["--parent-stdin", "/a/updates/update.json"]],
-      [["-c", "id"]],
-    ])("refuses %j without running the CLI", args => {
-      expect(run(...args)).toEqual({ status: 3, stdout: "" })
-    })
+  it.each(["etc/sudoers.d/magnitude", "etc/sudoers.d", "etc/sudoers"])("rejects a package that ships %s", async path => {
+    await expect(validate([...application, path])).rejects.toThrow("must not contain a sudoers rule")
   })
 })
 
@@ -229,9 +142,7 @@ describe.skipIf(process.platform !== "linux" || !hasBsdtar)("pacman package asse
       expect(read(".INSTALL").toString()).toContain("rm -f /etc/sudoers.d/magnitude")
       expect(read("usr/share/applications/magnitude-desktop.desktop").toString()).toBe(linuxDesktopEntry)
       expect(mtree).not.toMatch(/systemd\/system\/magnitude\.service|magnitude-server-remove/)
-      expect(read("usr/share/polkit-1/actions/dev.magnitude.update.policy").toString()).toContain("<allow_active>yes</allow_active>")
-      expect(read("usr/lib/magnitude-desktop/resources/magnitude-install-update").toString()).toContain("_install-application-update")
-      expect(mtreeFileModes(mtree).get("usr/lib/magnitude-desktop/resources/magnitude-install-update")).toBe(0o755)
+      expect(mtree).not.toMatch(/polkit|install-update/)
       expect(mtreeFileModes(mtree).get(".INSTALL")).toBe(0o644)
       expect(mtreeFileModes(mtree).get(".PKGINFO")).toBe(0o644)
       const listing = spawnSync("bsdtar", ["-tvf", output], { env: { ...process.env, LC_ALL: "C" } }).stdout.toString()

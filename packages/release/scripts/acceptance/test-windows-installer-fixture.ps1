@@ -64,47 +64,8 @@ $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $startup = '"' + (Join-Path $installation 'Magnitude.exe') + '" --background'
 New-Item -Path $run -Force | Out-Null
 New-ItemProperty -Path $run -Name 'dev.magnitude.desktop' -Value $startup -PropertyType String -Force | Out-Null
-$prepared = Join-Path $state ('update-helpers\helper-' + [Guid]::NewGuid())
-New-Item -ItemType Directory -Force $prepared | Out-Null
-$helper = Join-Path $prepared 'magnitude.exe'
-& bun (Join-Path $PSScriptRoot '..\..\..\version\scripts\generate-version.ts')
-if ($LASTEXITCODE -ne 0) { throw 'Update helper build identity generation failed' }
-& bun build (Join-Path $PSScriptRoot 'windows-update-handoff-entry.ts') --compile "--outfile=$helper"
-if ($LASTEXITCODE -ne 0) { throw 'Update handoff bootstrap compilation failed' }
-Copy-Item -LiteralPath $addon -Destination (Join-Path $prepared 'desktop-host.node')
-Copy-Item -LiteralPath $next -Destination (Join-Path $data 'updates\magnitude-setup.exe')
-$release = @{ version='1.2.4'; bytes=(Get-Item $next).Length; sha256=(Get-FileHash $next -Algorithm SHA256).Hash.ToLowerInvariant(); signature=('A' * 86 + '==') }
-# This inert installer fixture exercises native ownership and handoff, not publisher cryptography.
-@{ release=$release; installation=@{_tag='Attempted'} } | ConvertTo-Json -Depth 5 -Compress | Set-Content -Encoding utf8 (Join-Path $data 'updates\update.json')
-$request = @{ stateDirectory=$state; helperDirectory=$prepared; dataDirectory=$data; applicationPath=(Join-Path $installation 'Magnitude.exe'); continuation=@{_tag="Desktop"; showWindow=$false}; release=$release }
-
-$start = [Diagnostics.ProcessStartInfo]::new($helper)
-$start.WorkingDirectory = $prepared
-$start.UseShellExecute = $false
-$start.CreateNoWindow = $true
-$start.RedirectStandardInput = $true
-$start.RedirectStandardOutput = $true
-$process = [Diagnostics.Process]::Start($start)
-try {
-  $process.StandardInput.WriteLine(($request | ConvertTo-Json -Depth 5 -Compress))
-  $ready = $process.StandardOutput.ReadLineAsync()
-  if (!$ready.Wait(10000) -or $ready.Result -ne 'ready') { throw 'Update helper did not acknowledge readiness' }
-  if ($process.WaitForExit(100)) { throw 'Update helper exited before its owner' }
-  Assert-Version '1.2.3'
-  $process.StandardInput.Close()
-  if (!$process.WaitForExit(60000)) { throw 'Update handoff did not finish installation' }
-  if ($process.ExitCode -ne 0) { throw 'Update helper failed' }
-  $result = Get-Content -Raw (Join-Path $data 'updates\update.json') | ConvertFrom-Json
-  if ($result.release.version -ne '1.2.4' -or $result.installation._tag -ne 'Attempted') { throw 'Successful helper must leave reconciliation to the installed app' }
-  if (!(Test-Path (Join-Path $data 'updates\magnitude-setup.exe'))) { throw 'Helper discarded the retained installer' }
-} finally {
-  if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
-  $process.Dispose()
-}
 Assert-Version '1.2.4'
-if (Test-Path ("$installation-installation-stage")) { throw 'Update left its installation stage behind' }
 Assert-CliPath
-if ((Get-ItemProperty $run).'dev.magnitude.desktop' -ne $startup) { throw 'Update changed startup preference' }
 Invoke-Installer (Join-Path $installation 'Uninstall Magnitude.exe') 0
 $deadline = (Get-Date).AddSeconds(30)
 while ((Test-Path $installation) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -114,5 +75,5 @@ if ((Get-ItemProperty $run -Name 'dev.magnitude.desktop' -ErrorAction SilentlyCo
 $afterPath = $environment.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
 if ([string]$afterPath -cne [string]$originalPath) { throw 'Uninstall changed unrelated PATH entries' }
 $environment.Dispose()
-Write-Output 'PASS actual NSIS fresh install, unknown-file refusal, owner-exit handoff, upgrade, startup preservation and uninstall'
+Write-Output 'PASS actual NSIS fresh install, unknown-file refusal, upgrade, startup preservation and uninstall'
 $global:LASTEXITCODE = 0

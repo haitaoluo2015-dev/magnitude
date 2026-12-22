@@ -35,7 +35,6 @@ import {
   IcnCandidatesLive,
   makeIcnModelAssessments,
   makeIcnClient,
-  makeIcnHuggingFaceCredential,
   makeIcnProcess,
   UnixIcnChildSpawner,
   makeIcnHardware,
@@ -48,7 +47,6 @@ import {
 import { ACN_VERSION } from "../version";
 import { hostDiscoveryEnvironment, resolveAutomaticLocations } from "./discovery-roots";
 import { localModelsConfiguration } from "../custom-models";
-import { HuggingFaceCredentialDeliveryLive } from "../hugging-face-credential-delivery";
 import { AcnServiceLifecycle } from "../service-lifecycle";
 import { isContainerInstallation } from "../container";
 
@@ -530,11 +528,7 @@ export const makeAcnIcn = (dataDir: string = defaultDataDir()) => {
   );
   const supervisedProcess = Layer.provideMerge(makeSupervision(), process);
   const withClient = Layer.provideMerge(makeIcnClient().pipe(Layer.provide(icnHttpClient)), supervisedProcess);
-  const withHubCredential = Layer.provideMerge(
-    HuggingFaceCredentialDeliveryLive.pipe(Layer.provideMerge(makeIcnHuggingFaceCredential())),
-    withClient,
-  );
-  const withEvents = Layer.provideMerge(makeIcnEvents(), withHubCredential);
+  const withEvents = Layer.provideMerge(makeIcnEvents(), withClient);
   const withHardware = Layer.provideMerge(makeIcnHardware(), withEvents);
   const withExplore = Layer.provideMerge(makeIcnExplore(), withHardware);
   const withLocalModels = Layer.provideMerge(makeIcnLocalModels(), withExplore);

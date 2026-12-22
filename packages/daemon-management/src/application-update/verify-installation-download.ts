@@ -2,7 +2,7 @@ import { FileSystem } from "@effect/platform"
 import { InstallationChannel, Version, verifyInstallationOffer, decodePublisherPublicKey, type InstallationSelector } from "@magnitudedev/release/hosted-update"
 import { Effect, Schema, Stream } from "effect"
 import { createHash } from "node:crypto"
-import { ApplicationUpdateFailed } from "./application-update"
+import { ApplicationUpdateFailed } from "./application-update-failure"
 
 /** The Windows packages install.ps1 verifies: the desktop installer and the CLI-only archive. */
 export const WindowsInstallationPackage = Schema.Literal("windows-exe", "cli-only")

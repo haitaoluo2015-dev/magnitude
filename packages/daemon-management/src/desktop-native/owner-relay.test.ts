@@ -5,13 +5,13 @@ import { Deferred, Effect, Option, Queue, Ref, Schema, Stream } from "effect"
 import { describe, expect, it } from "vitest"
 import { OwnedChildSpawner } from "./owned-child"
 import { makeOwnedService, type OwnerAgent } from "./owned-service"
-import { ownerDone, ownerResult, ownerUnsupported } from "./owner-agent"
+import { ownerDone, ownerUnsupported } from "./owner-agent"
 
 const ready = Schema.decodeUnknownSync(MagnitudeHealthResponseSchema)({
   service: "magnitude-acn", version: AcnIdentitySchema.make("0.0.14"), revision: AcnRevisionSchema.make(1),
   id: AcnInstanceIdSchema.make("relay-child"), pid: 42, rpcVersion: 1, state: { _tag: "Ready" },
 })
-const ownerState: ApplicationOwnerState = { owner: "Headless", capabilities: ["Updates", "Quit"], updates: Option.none(), loginStartup: Option.none() }
+const ownerState: ApplicationOwnerState = { owner: "Headless", capabilities: ["RestartService", "Quit"], loginStartup: Option.none() }
 
 const start = (owner: OwnerAgent) => Effect.gen(function* () {
   const events = yield* Queue.unbounded<DesktopChildEvent>()
@@ -43,17 +43,15 @@ describe("owner relay", () => {
       state: Stream.never,
       handle: request => request._tag === "Quit"
         ? Effect.succeed(ownerDone(Ref.update(order, values => [...values, "quit"])))
-        : request._tag === "CheckUpdate" ? ownerResult(Effect.fail({ message: "offline" })) : ownerUnsupported,
+        : ownerUnsupported,
     })
-    yield* Queue.offer(events, { _tag: "OwnerRequest", id: 7, request: { _tag: "CheckUpdate" } })
-    yield* Queue.offer(events, { _tag: "OwnerRequest", id: 8, request: { _tag: "SetLoginStartup", enabled: true } })
-    yield* Queue.offer(events, { _tag: "OwnerRequest", id: 9, request: { _tag: "Quit" } })
+    yield* Queue.offer(events, { _tag: "OwnerRequest", id: 7, request: { _tag: "SetLoginStartup", enabled: true } })
+    yield* Queue.offer(events, { _tag: "OwnerRequest", id: 8, request: { _tag: "Quit" } })
     yield* settle
     const replies = (yield* Ref.get(commands)).filter(command => command._tag === "OwnerResponse")
     expect(replies).toEqual(expect.arrayContaining([
-      { _tag: "OwnerResponse", id: 7, reply: { _tag: "Failed", message: "offline" } },
-      { _tag: "OwnerResponse", id: 8, reply: { _tag: "Unsupported" } },
-      { _tag: "OwnerResponse", id: 9, reply: { _tag: "Done" } },
+      { _tag: "OwnerResponse", id: 7, reply: { _tag: "Unsupported" } },
+      { _tag: "OwnerResponse", id: 8, reply: { _tag: "Done" } },
     ]))
     expect(yield* Ref.get(order)).toEqual(["quit"])
   })))

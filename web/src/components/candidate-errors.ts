@@ -5,10 +5,9 @@ import {
 import { drafterNotUsableMessage, modelVersionNotRunnableMessage } from "@magnitudedev/client-common"
 import type { NoticeContent } from "./error-notice"
 
-/** A candidate failure in the user's terms; `access` is set when Hugging Face needs a sign-in or accepted terms first. */
+/** A candidate failure in the user's terms. */
 export interface CandidateNotice extends NoticeContent {
   readonly retryable: boolean
-  readonly access?: HuggingFaceAccessRequired
 }
 
 const unreachable = { title: "Couldn’t reach the Magnitude service", description: "Check the service in Settings, then try again.", retryable: true }
@@ -24,8 +23,8 @@ const sourceUnavailableNotice = (error: ModelSourceUnavailable): CandidateNotice
 }
 
 const accessNotice = (error: HuggingFaceAccessRequired): CandidateNotice => error.access === "SignIn"
-  ? { title: "Sign in to Hugging Face to use this model", description: "This model is gated. Sign in, then try again.", retryable: true, access: error }
-  : { title: "Accept this model’s terms on Hugging Face", description: "Open the model on Hugging Face and accept its terms, then try again. Some models also need the author’s approval.", retryable: true, access: error }
+  ? { title: "This model is private or gated", description: "Magnitude downloads public models anonymously, so this one can’t be downloaded.", retryable: false }
+  : { title: "Accept this model’s terms on Hugging Face", description: "Open the model on Hugging Face and accept its terms, then try again. Some models also need the author’s approval.", retryable: true }
 
 /**
  * A Hugging Face or file reference that couldn't be read or added, in the user's terms. Service text

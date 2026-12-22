@@ -144,11 +144,6 @@ export function parseMemorySizeBytes(input: string): Option.Option<number> {
   return Option.some(bytes)
 }
 
-const SemverVersionSchema = Schema.String.pipe(
-  Schema.maxLength(96),
-  Schema.pattern(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/),
-)
-
 export const InferenceConfigSchema = Schema.Struct({
   enginePort: Schema.optional(Schema.Int.pipe(Schema.between(1, 65535))),
 })
@@ -174,8 +169,6 @@ export type SkillsConfig = Schema.Schema.Type<typeof SkillsConfigSchema>
 
 export const MagnitudeConfigSchema = Schema.Struct({
   contextLimits: Schema.optional(ContextLimitPolicySchema),
-  autoDownloadUpdates: SerializableOptional(Schema.Boolean),
-  pinnedVersion: SerializableOptional(SemverVersionSchema),
   appearance: SerializableOptional(Schema.Literal("system", "light", "dark")),
   language: SerializableOptional(Schema.Literal("system", "en", "zh-CN")),
   modelsDirectory: SerializableOptional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(4_096))),

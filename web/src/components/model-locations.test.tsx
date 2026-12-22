@@ -88,7 +88,7 @@ describe("model locations", () => {
     expect(JSON.stringify(candidateErrorNotice(new ModelSourceUnavailable({ reason: "Unavailable", message: "PRIVATE", retryable: false })))).not.toContain("PRIVATE")
     expect(candidateErrorNotice(new HuggingFaceAccessRequired({ repository: "google/gemma-4-GGUF", access: "AcceptTerms", message: "PRIVATE" })))
       .toMatchObject({ title: "Accept this model’s terms on Hugging Face", retryable: true })
-    const missing = "Repository not found, or it's private or gated. Check the name, or sign in to Hugging Face if you have access."
+    const missing = "Repository not found, or it's private or gated. Check the name."
     expect(candidateErrorNotice(new ModelRepositoryNotFound({ reference: "nobody-xyz/does-not-exist-GGUF", message: missing })))
       .toEqual({ title: "Magnitude can’t find this repository", description: missing, retryable: false })
     const unreadable = candidateErrorNotice(new ModelSourceUnavailable({ reason: "Unreadable", message: "Magnitude couldn't read this file.", retryable: false }))
@@ -96,7 +96,6 @@ describe("model locations", () => {
     expect(unreadable.title).not.toMatch(/reach/i)
     const refused = candidateErrorNotice(new ModelSourceUnavailable({ reason: "Refused", message: "This model is not available in your region.", retryable: false }))
     expect(refused).toEqual({ title: "This model isn’t available", description: "This model is not available in your region.", retryable: false })
-    expect(refused.access).toBeUndefined()
     expect(candidateErrorNotice(new Error("transport")).title).toBe("Couldn’t reach the Magnitude service")
   })
   it("words a refused drafter from the engine's reasons", () => {

@@ -18,7 +18,6 @@ import {
   MAX_FILTER_BACKFILL_PAGES,
   runnableSummary,
   shouldAutoBackfillFiltered,
-  type ExploreHuggingFaceAccess,
   type ExploreMore,
   type ExploreRow,
   type PopularHuggingFaceState,
@@ -31,12 +30,11 @@ const render = (
   query: string,
   results: Parameters<typeof ExploreView>[0]["results"],
   families: readonly RunnableFamily[] = [],
-  huggingFace?: ExploreHuggingFaceAccess,
   owned: ReadonlySet<string> = new Set(),
   extra?: Partial<Pick<Parameters<typeof ExploreView>[0], "defaultSort" | "defaultFilter">>,
 ) => renderToStaticMarkup(
   <ExploreView query={query} setQuery={() => {}} results={results} families={families} owned={owned}
-    download={() => null} useOpened={model => model} huggingFace={huggingFace} {...extra} />,
+    download={() => null} useOpened={model => model} {...extra} />,
 )
 
 const makePick = (key: string, name: string, note?: string, overrides?: Partial<QuantView>) => {
@@ -110,7 +108,7 @@ describe("Explore models", () => {
       { lab: undefined, models: "Qwen 3.5–4", comingSoon: false },
       { lab: undefined, models: "Gemma 4", comingSoon: false },
     ]
-    const html = render("", { _tag: "Idle", picks: [pick1, pick2, pick3], popular }, families, undefined, new Set([pick1.model.recommended!]))
+    const html = render("", { _tag: "Idle", picks: [pick1, pick2, pick3], popular }, families, new Set([pick1.model.recommended!]))
     expect(html).toContain("Magnitude Picks")
     expect(html).not.toContain("speeds are estimates")
     expect(html).not.toContain("Smartest that runs well here")
@@ -204,7 +202,7 @@ describe("Explore models", () => {
     expect(html).toContain("Check more results")
   })
 
-  it("offers Sign in and an accept-terms link on gated rows when signed out of Hugging Face", () => {
+  it("offers an accept-terms link and Check again on gated rows", () => {
     const html = render(
       "gemma",
       {
@@ -212,29 +210,12 @@ describe("Explore models", () => {
         rows: [{ _tag: "Unchecked", key: "google/gemma-4-31B-it", name: "Gemma 4 31B It", lab: undefined, gated: true, retrying: false, retry: () => {} }],
         more: null,
       },
-      [],
-      { state: "SignedOut", starting: false, onSignIn: () => {} },
-    )
-    expect(html).toContain("Sign in")
-    expect(html).toContain("https://huggingface.co/google/gemma-4-31B-it")
-    expect(html).not.toContain("Try again")
-  })
-
-  it("offers Accept terms and Check again on gated rows when already signed in to Hugging Face", () => {
-    const html = render(
-      "gemma",
-      {
-        _tag: "Results",
-        rows: [{ _tag: "Unchecked", key: "google/gemma-4-31B-it", name: "Gemma 4 31B It", lab: undefined, gated: true, retrying: false, retry: () => {} }],
-        more: null,
-      },
-      [],
-      { state: "SignedIn", starting: false, onSignIn: () => {} },
     )
     expect(html).toContain("Accept terms")
     expect(html).toContain("Check again")
     expect(html).toContain("https://huggingface.co/google/gemma-4-31B-it")
     expect(html).not.toContain("Try again")
+    expect(html).not.toContain("Sign in")
   })
 
   it("sorts and filters Hugging Face Explore rows by speed, fit, and size with unchecked and pending rows handled gracefully", () => {
@@ -290,7 +271,6 @@ describe("Explore models", () => {
       "Qwen4",
       { _tag: "Results", rows: [slow, tooBig, fast], more: { _tag: "Auto", onMore: () => {} } },
       [],
-      undefined,
       new Set(),
       { defaultSort: "speed", defaultFilter: { fitsOnly: true, minSpeed: 30 } },
     )
@@ -310,7 +290,6 @@ describe("Explore models", () => {
       "Qwen4",
       { _tag: "Results", rows: [slow, ...enoughMatches], more: { _tag: "Auto", onMore: () => {} } },
       [],
-      undefined,
       new Set(),
       { defaultSort: "speed", defaultFilter: { fitsOnly: true, minSpeed: 30 } },
     )
@@ -321,7 +300,6 @@ describe("Explore models", () => {
       "Qwen4",
       { _tag: "Results", rows: [slow, tooBig], more: null },
       [],
-      undefined,
       new Set(),
       { defaultSort: "speed", defaultFilter: { fitsOnly: true, minSpeed: 60 } },
     )
@@ -422,7 +400,6 @@ describe("Explore models", () => {
         popular: { _tag: "Ready", rows: [fitsRow], tooLargeRows: [tooLargeRow], checking: false, more: null },
       },
       [],
-      undefined,
       new Set(),
       { defaultFilter: { fitsOnly: true, minSpeed: null } },
     )
@@ -522,7 +499,6 @@ describe("Explore cold-cache Picks priority gating", () => {
       }),
     } as unknown as HuggingFaceRepositoryCheck
 
-    const accountAtom = Atom.make({ result: Result.success({ _tag: "SignedOut" }) })
     const noopMutation = Atom.make(Result.initial())
     const localModelsAtom = Atom.make({
       result: Result.success({
@@ -541,11 +517,6 @@ describe("Explore cold-cache Picks priority gating", () => {
       runtime: {
         fn: () => noopMutation,
         atom: () => Atom.make(Result.initial()),
-      },
-      HuggingFace: {
-        GetHuggingFaceAccount: () => accountAtom,
-        StartHuggingFaceSignIn: noopMutation,
-        StartHuggingFaceDeviceSignIn: noopMutation,
       },
       Models: {
         GetLocalModels: () => localModelsAtom,

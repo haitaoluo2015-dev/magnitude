@@ -6,7 +6,6 @@ import { Changes } from "./changes"
 import { Configuration } from "./configuration"
 import { Connections } from "./connections"
 import { Application } from "./application"
-import { HuggingFace } from "./hugging-face"
 import { Session } from "./session"
 import { Skills } from "./skills"
 
@@ -19,7 +18,6 @@ export const MagnitudeRpcs = {
   configuration: Configuration,
   connections: Connections,
   application: Application,
-  huggingFace: HuggingFace,
   skills: Skills,
 }
 export const AcnRpcGroup = rpcGroup(MagnitudeRpcs)
@@ -64,15 +62,7 @@ export const RemoteMagnitudeRpcs = {
   },
   application: {
     watchApplicationOwner: Application.watchApplicationOwner,
-    checkApplicationUpdate: Application.checkApplicationUpdate,
     restartApplication: Application.restartApplication,
-  },
-  huggingFace: {
-    getHuggingFaceAccount: HuggingFace.getHuggingFaceAccount,
-    startHuggingFaceDeviceSignIn: HuggingFace.startHuggingFaceDeviceSignIn,
-    getHuggingFaceSignInAttempt: HuggingFace.getHuggingFaceSignInAttempt,
-    cancelHuggingFaceSignIn: HuggingFace.cancelHuggingFaceSignIn,
-    signOutOfHuggingFace: HuggingFace.signOutOfHuggingFace,
   },
   skills: Skills,
 }

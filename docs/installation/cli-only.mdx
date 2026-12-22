@@ -48,7 +48,7 @@ This allows connections on networks Windows treats as private. If the server's n
 
 ## Keep it running in the background
 
-To keep serving after you disconnect and after a restart, register `magnitude serve` with the system's service manager. Each definition below starts it at boot, with nobody logged in, and runs it as you, with your `~/.magnitude`. It runs the `magnitude` command, never a versioned path inside `~/.magnitude/cli`, so it keeps working after updates. Set up only one per machine.
+To keep serving after you disconnect and after a restart, register `magnitude serve` with the system's service manager. Each definition below starts it at boot, with nobody logged in, and runs it as you, with your `~/.magnitude`. It runs the `magnitude` command, never a versioned path inside `~/.magnitude/cli`, so it keeps working when a newer release is installed. Set up only one per machine.
 
 <Tabs>
 <Tab title="macOS">
@@ -159,38 +159,9 @@ Unregister-ScheduledTask -TaskName "Magnitude" -Confirm:$false
 </Tab>
 </Tabs>
 
-## Updates
+## Upgrading
 
-While `magnitude serve` runs, it checks for updates, downloads them, and installs them when no inference request is running, then restarts in place. Clients reconnect after a short pause, and a background service keeps running through the update. If a new version fails, it is held back and the current one keeps serving.
-
-To turn off automatic downloads while continuing to track the release channel, set `"autoDownloadUpdates": false` in `~/.magnitude/config.json`. `serve` then prints that an update is available, and `magnitude update install` installs it.
-
-### Pinning a specific version
-
-To install and pin a specific version from the start (works for both CLI-only and `--desktop` / `-Desktop`):
-
-<Tabs>
-<Tab title="macOS / Linux">
-```sh
-curl -fsSL https://magnitude.dev/install.sh | sh -s -- --version 0.3.16
-```
-</Tab>
-<Tab title="Windows PowerShell">
-```powershell
-& ([scriptblock]::Create((irm https://magnitude.dev/install.ps1))) -Version 0.3.16
-```
-</Tab>
-</Tabs>
-
-You can also manage pins after installation with the CLI, **Settings → About**, or `"pinnedVersion"` in `~/.magnitude/config.json`:
-
-```sh
-magnitude update install 0.3.16   # switch to 0.3.16 (upgrade or downgrade) and pin it
-magnitude update pin              # pin the currently installed version
-magnitude update unpin            # resume normal channel updates
-```
-
-While pinned, automatic downloads, unattended restarts, and update notices are paused. Rerunning the installer without `--version` (`-Version`) installs the latest release and clears the pin. Rolling back patch versions within a minor series is safe against `~/.magnitude`; for running distant versions side-by-side in reproducible evaluations, use pinned [Docker](/installation/docker) images with separate `/data` volumes and a shared read-only model mount.
+A CLI-only install stays on the version it was installed with; nothing updates it by itself. To upgrade, install a newer release explicitly: rerun the installer without `--version` to get the latest release, or with `--version <semver>` (`-Version <semver>` on Windows) to choose one. Models, settings and keys in `~/.magnitude` stay, and a background service keeps working across the upgrade because it runs the `magnitude` command. Rolling back patch versions within a minor series is safe against `~/.magnitude`; for running distant versions side-by-side in reproducible evaluations, use pinned [Docker](/installation/docker) images with separate `/data` volumes and a shared read-only model mount.
 
 ## The desktop app on the same machine
 
@@ -233,6 +204,6 @@ Your models, settings and keys stay in `~/.magnitude` (`%USERPROFILE%\.magnitude
 
 ## Servers set up by earlier versions
 
-- **Linux:** a server set up as a system service by an earlier version keeps working after it updates itself, with the same address, port and key. It runs as `magnitude.service` under the `magnitude` account, with its data and configuration in `/var/lib/magnitude/.magnitude/`. Logs: `journalctl -u magnitude`.
+- **Linux:** a server set up as a system service by an earlier version keeps working when a newer release is installed, with the same address, port and key. It runs as `magnitude.service` under the `magnitude` account, with its data and configuration in `/var/lib/magnitude/.magnitude/`. Logs: `journalctl -u magnitude`.
 - **macOS:** a server set up by an earlier version runs as the `dev.magnitude.server` LaunchDaemon and keeps working. To remove it: `sudo launchctl bootout system/dev.magnitude.server && sudo rm /Library/LaunchDaemons/dev.magnitude.server.plist`.
 - **Windows:** a `magnitude serve` service wrapped with NSSM keeps working.

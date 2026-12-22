@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react"
+import { useContext, useEffect, useMemo, useState } from "react"
 import { Equal, Option } from "effect"
 import { Atom, RegistryContext, Result, useAtomSet, useAtomValue } from "@effect-atom/atom-react"
 import { CheckIcon, CircleNotchIcon, DownloadSimpleIcon, EyeIcon, LightningIcon } from "@phosphor-icons/react"
@@ -6,14 +6,13 @@ import { HUGGING_FACE_SEARCH_QUERY_MAXIMUM_BYTES, repositoryDisplayName, type Co
 import { SEARCH_BATCH_SIZE, activeLocalModel, deriveHardwareRoles, drafterCandidateDownloadBytes, formatContext, formatStorageSize, readSearchChecks, searchResultUnsupportedMessage, useAgentClient, useLocalInferenceHardware, useLocalModelMutations, useLocalModels, type AgentClient, type QuickSearchCheck, type SearchChecksProgress, type ServingMemory } from "@magnitudedev/client-common"
 import { Button } from "../ui/button"
 import { translate as t, useResolvedLanguage, useT } from "../../i18n"
-import { useHuggingFaceSignIn, visibleDeviceCode } from "../hugging-face"
 import { labForDeveloper } from "../model-logo"
 import { downloadContents, transferLabel, methodName, onThisComputer, quantView, transferOf } from "./data"
 import { AUTO_CONTEXT, LiveContextSection } from "./context-picker"
 import { AUTO_DRAFTER, DrafterSection, drafterChoice, useDrafters, type DrafterSelection } from "./drafter-picker"
 import type { QuantView } from "./view"
 import type { OfferedModel } from "./expanding-model"
-import { ExploreView, type ExploreHuggingFaceAccess, type ExploreMore, type ExploreResults, type ExploreRow, type PopularHuggingFaceState, type PopularHuggingFaceTab, type UnsupportedSearchResult } from "./explore-view"
+import { ExploreView,  type ExploreMore, type ExploreResults, type ExploreRow, type PopularHuggingFaceState, type PopularHuggingFaceTab, type UnsupportedSearchResult } from "./explore-view"
 import {
   downloadableRecommendations,
   recommendationsSettled,
@@ -615,7 +614,6 @@ function useSearchResults(
   memory: ServingMemory,
   opened: Atom.Writable<string | null>,
   hovered: Atom.Writable<string | null>,
-  signedIn: boolean,
   options: {
     readonly enabled?: boolean
     readonly initialBatchSize?: number
@@ -646,8 +644,6 @@ function useSearchResults(
   const setReleasedFrontier = useAtomSet(releasedFrontier)
   const setOpened = useAtomSet(opened)
   const setHovered = useAtomSet(hovered)
-  const wasSignedIn = useRef(signedIn)
-
   useEffect(() => {
     setPaging({ ...initialPaging(settled), target: batchSize })
     setReleasedFrontier(null)
@@ -737,21 +733,6 @@ function useSearchResults(
       }
     })
   }, [canAutoAdvance, pageValue, nextCursor, settled, batchSize, revealedCount, setPaging])
-
-  useEffect(() => {
-    if (enabled && signedIn && !wasSignedIn.current) {
-      const resultsByKey = new Map<string, HuggingFaceSearchResult>(listed.map(result => [result.repository, result]))
-      for (const key of schedule.revealed) {
-        const result = resultsByKey.get(key)
-        const check = schedule.checks.get(key)
-        if (!result || !result.gated || !check) continue
-        if (quickState(check, true) === "Unchecked") {
-          registry.refresh(client.Models.CheckHuggingFaceRepository(checkInput(result)))
-        }
-      }
-    }
-    wasSignedIn.current = signedIn
-  }, [enabled, signedIn, listed, schedule, registry, client])
 
   const loadMore = () => {
     setPaging((state) => {
@@ -945,7 +926,6 @@ export function PopularModelsPreloader() {
     memory,
     noopOpened,
     noopHovered,
-    false,
     {
       enabled,
       initialBatchSize: POPULAR_DRIP_BATCH,
@@ -964,27 +944,6 @@ export function PopularModelsPreloader() {
 export function Explore(props: ExploreProps) {
   const t = useT()
   const language = useResolvedLanguage()
-  const client = useAgentClient()
-  const account = useAtomValue(client.HuggingFace.GetHuggingFaceAccount({})).result
-  const { signIn, starting, failure, deviceCode, copyCode, openVerification } = useHuggingFaceSignIn()
-  const accountValue = Result.isSuccess(account) ? account.value : null
-  const hfState: ExploreHuggingFaceAccess["state"] = accountValue?._tag === "SignedIn"
-    ? "SignedIn"
-    : accountValue?._tag === "SigningIn"
-      ? "SigningIn"
-      : "SignedOut"
-  const activeDeviceCode = accountValue
-    ? Option.getOrUndefined(visibleDeviceCode(accountValue, deviceCode, Date.now()))
-    : undefined
-  const huggingFace: ExploreHuggingFaceAccess = {
-    state: hfState,
-    starting,
-    failure,
-    deviceCode: activeDeviceCode,
-    onSignIn: signIn,
-    onCopyCode: copyCode,
-    onOpenVerification: openVerification,
-  }
   const [popularTab, setPopularTab] = useState<PopularHuggingFaceTab>("popular")
   const [explicitPopularTabs, setExplicitPopularTabs] = useState<ReadonlySet<PopularHuggingFaceTab>>(() => new Set())
   const handlePopularTabChange = (tab: PopularHuggingFaceTab) => {
@@ -1008,7 +967,6 @@ export function Explore(props: ExploreProps) {
     props.memory,
     opened,
     hovered,
-    hfState === "SignedIn",
     { enabled: !paused && searching && !tooLong && settled !== "" },
   )
   // Defer ambient Popular until Magnitude Picks settle so foreground Popular checks and full-quant
@@ -1021,7 +979,6 @@ export function Explore(props: ExploreProps) {
     props.memory,
     opened,
     hovered,
-    hfState === "SignedIn",
     {
       enabled: popularFeedEnabled({
         tab: "popular",
@@ -1042,7 +999,6 @@ export function Explore(props: ExploreProps) {
     props.memory,
     opened,
     hovered,
-    hfState === "SignedIn",
     {
       enabled: popularFeedEnabled({
         tab: "uncensored",
@@ -1063,7 +1019,6 @@ export function Explore(props: ExploreProps) {
     props.memory,
     opened,
     hovered,
-    hfState === "SignedIn",
     {
       enabled: popularFeedEnabled({
         tab: "finetunes",
@@ -1105,6 +1060,6 @@ export function Explore(props: ExploreProps) {
     : { ...searched, picks: matchedPicks }
   const useOpened = useMemo(() => useRepositoryQuants(props.memory), [props.memory])
   return <ExploreView query={props.query} setQuery={props.setQuery} families={props.recommendations.families} owned={props.owned}
-    results={results} download={download} drafters={drafters} contexts={contexts} notices={notices} useOpened={useOpened} huggingFace={huggingFace}
+    results={results} download={download} drafters={drafters} contexts={contexts} notices={notices} useOpened={useOpened}
     onExpand={setOpened} onPrefetch={setHovered} popularTab={popularTab} onPopularTabChange={handlePopularTabChange} />
 }

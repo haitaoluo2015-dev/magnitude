@@ -2,7 +2,7 @@ import { Effect } from "effect"
 import type { UpdateOwner } from "@magnitudedev/release/hosted-update"
 
 /**
- * Classifies `serve` for update checks and shutdown instructions: a service manager
+ * Classifies `serve`: a service manager
  * (systemd sets INVOCATION_ID and, since systemd 248, SYSTEMD_EXEC_PID for the process
  * it launched; launchd is the parent of a job it starts; a Windows service or a task run
  * before sign-in runs in session 0, `windowsServiceSession`), or a person in a terminal.

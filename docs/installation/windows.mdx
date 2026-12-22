@@ -37,11 +37,11 @@ For a machine that serves other computers or apps without the desktop app:
 irm https://magnitude.dev/install.ps1 | iex
 ```
 
-This installs only the CLI, into `%USERPROFILE%\.magnitude\cli`, with the `magnitude` command in `%LOCALAPPDATA%\Programs\Magnitude CLI`. It needs no administrator rights and updates itself while `magnitude serve` runs. Run `magnitude serve` to serve; to keep it running in the background, see [CLI only](/installation/cli-only#keep-it-running-in-the-background). Installing the desktop app later replaces the CLI-only install.
+This installs only the CLI, into `%USERPROFILE%\.magnitude\cli`, with the `magnitude` command in `%LOCALAPPDATA%\Programs\Magnitude CLI`. It needs no administrator rights. Run `magnitude serve` to serve; to keep it running in the background, see [CLI only](/installation/cli-only#keep-it-running-in-the-background). Installing the desktop app later replaces the CLI-only install.
 
-## Updates and removal
+## Upgrading and removal
 
-Use **Settings → About** to check for updates, switch or revert to a specific version, or pin the current release (stored as `"pinnedVersion"` in `%USERPROFILE%\.magnitude\config.json`). You can also pin at install time with `-Desktop -Version <version>` or from PowerShell with `magnitude update install <version>`, `magnitude update pin`, and `magnitude update unpin`. **Restart to update** stops local inference while the application is replaced.
+Magnitude stays on the version it was installed with. To upgrade, install a newer release explicitly by rerunning the installer (`irm https://magnitude.dev/install.ps1 | iex`, or with `-Desktop` for the desktop app); it replaces the application and keeps local inference stopped until it starts again.
 
 Uninstall Magnitude through Windows **Settings → Apps**. To remove a CLI-only install, see [CLI only](/installation/cli-only#uninstall). Downloaded models and settings are stored separately in `%USERPROFILE%\.magnitude`; keep them if you intend to reinstall.
 

@@ -1,5 +1,5 @@
 import { resolveMacApplicationPath } from "./mac-application-path"
-import { ApplicationControlFailed, ApplicationControlUnavailable, requestApplication, requestLoginStartup, requestApplicationUpdate } from "./application-control"
+import { ApplicationControlFailed, ApplicationControlUnavailable, requestApplication, requestLoginStartup } from "./application-control"
 import { access } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { homedir } from "node:os"
@@ -13,7 +13,6 @@ import { WindowsProcessObserver, WindowsProcessObserverUnavailable, nativeWindow
 import { WindowsProcessId } from "@magnitudedev/utils/windows-native"
 import { applicationStateDirectory } from "./application-state-directory"
 import { LINUX_DESKTOP_EXECUTABLE_PATH } from "@magnitudedev/release/executables"
-import { NativeMacApplicationInstallation, waitForMacApplicationInstallation } from "./mac-update-installation"
 import { macOpenProxyEnvArguments } from "./proxy-environment"
 
 export const makeDesktopApplicationHost = (developmentRepository: Option.Option<string>, windowsNative?: {
@@ -88,8 +87,6 @@ export const makeDesktopApplicationHost = (developmentRepository: Option.Option<
         const bundle = yield* resolveMacApplicationPath(process.execPath, homedir(), process.env.MAGNITUDE_DESKTOP_PATH)
         // The old service-only Magnitude.app is not a desktop installation.
         yield* exists(join(bundle, "Contents/Frameworks/Electron Framework.framework"))
-        yield* waitForMacApplicationInstallation(bundle).pipe(Effect.provide(NativeMacApplicationInstallation),
-          Effect.mapError(error => new ApplicationLaunchFailed({ message: error.message })))
         const portEnv = process.env.MAGNITUDE_PORT?.trim()
         return yield* launchApplicationProcess({
           executable: "/usr/bin/open",
@@ -135,11 +132,6 @@ export const makeDesktopApplicationHost = (developmentRepository: Option.Option<
     Effect.zipRight(endpoint.pipe(Effect.flatMap(path => requestLoginStartup(path, enabled ? "enable" : "disable")))),
   )
 
-  const updateDesktopApplication = (
-    action: import("@magnitudedev/sdk/desktop-host").ApplicationUpdateAction,
-    targetVersion: Option.Option<string> = Option.none(),
-  ) => endpoint.pipe(Effect.flatMap(path => requestApplicationUpdate(path, action, targetVersion)))
-
-  return { updateDesktopApplication, desktopIsolatedProfile, desktopDataDirectory, applicationDataDirectory, desktopServiceOrigin, desktopApplication, startDesktopApplication, stopDesktopApplication, readDesktopLoginStartup, setDesktopLoginStartup }
+  return { desktopIsolatedProfile, desktopDataDirectory, applicationDataDirectory, desktopServiceOrigin, desktopApplication, startDesktopApplication, stopDesktopApplication, readDesktopLoginStartup, setDesktopLoginStartup }
 
 }

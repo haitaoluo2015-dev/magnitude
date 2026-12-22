@@ -28,14 +28,13 @@ irm https://magnitude.dev/install.ps1 | iex
 
 No npm package is needed. Open a new terminal or SSH session after installation to use `magnitude`;
 the Windows script also updates PATH in its current PowerShell session. See `magnitude docs headless`
-for the CLI-only install, running `magnitude serve` in the background, updates, and removal.
+for the CLI-only install, running `magnitude serve` in the background, and removal.
 
 ## Commands
 
 The following commands manage models and agent connections:
 
 ```text
-magnitude update [<version>|check|status|download|install|discard|pin|unpin]
 magnitude app open
 magnitude serve
 magnitude status
@@ -64,7 +63,6 @@ magnitude connections list
 magnitude connections connect <harness> [--set-model <model-id>] [--install-skill]
 magnitude connections sync [harness]
 magnitude connections remove <harness>
-magnitude hf login|status|logout
 magnitude docs [topic-id]
 magnitude completion <bash|zsh|fish|powershell>
 ```
@@ -78,25 +76,13 @@ quits. Model, hardware, and connection setup commands require an existing servic
 start one. `magnitude status` reports service and model status without starting anything. Stop a
 foreground server with Ctrl+C. Desktop launch-at-login and Quit are available in the desktop app.
 
-`update check` checks for a release; `download` waits until it is prepared; `status` reports the
-current update and pin state; `discard` removes a prepared update; `pin` freezes the current
-version; `unpin` resumes normal channel updates. None of these commands opens Desktop.
-`update install [version]` installs the latest release or switches to and pins a specific signed
-version (upgrade or downgrade). On macOS and Linux, and with the CLI only on Windows, Magnitude updates itself while
-`serve` runs: it downloads updates, waits until no inference request is running, then installs and
-restarts in place. With `autoDownloadUpdates` set to `false`, `serve` only prints that an update is
-available; run `update install` to install it. With `pinnedVersion` set in `~/.magnitude/config.json`
-(by `update pin`, `update install <version>`, `--version` in the installer, or editing the file
-directly), automatic downloads, idle installs, and update notices are paused while update checks
-continue in the background. Failed installation attempts require explicit retry.
-Desktop updates on Linux may require system authorization (and Linux desktop downgrades require a
-terminal with `sudo`).
+An installed Magnitude stays on its version; upgrading means installing a newer release explicitly.
 
 Each command prints only the product information relevant to that operation. Collection commands
 use borderless tables when the rows are directly comparable; detail commands use labeled fields.
 Exact model and harness IDs are always printed so their output can be used in later commands.
 
-Every `hardware`, `devices`, `memory`, `models`, and `hf` command accepts `--json` and then prints one JSON document
+Every `hardware`, `devices`, `memory`, and `models` command accepts `--json` and then prints one JSON document
 of the same facts instead of text, with exact IDs, structured reasons a model can't run (with the
 engine's developer `detail`), and drafter verdicts. Optional fields are omitted when absent. Errors
 stay on stderr with a nonzero exit in both modes; with `--json` an error is one JSON document,
@@ -119,16 +105,6 @@ for GGUF models, reading headers only and never changing those files. Assessment
 model for the current hardware, including compatibility, memory fit, serving configuration,
 acceleration, and expected speed. See `magnitude docs custom-models` for adding models from Hugging
 Face or disk, drafters, and model locations.
-
-`hf login` signs Magnitude in to Hugging Face for gated models, private repositories, and
-higher download limits. It prints a page and a code to enter on any device, waits until the sign-in
-finishes, and never opens a browser, so it works over SSH. The sign-in belongs to the Magnitude
-service and is shared with the desktop app; Magnitude never asks for a token.
-It waits for its own attempt, exits nonzero when that attempt is declined, expires, fails, or is
-replaced by a newer sign-in, and Ctrl+C cancels it. With
-`--json` it prints the code document (`attemptId`, `verificationUri`, `verificationUriComplete` when Hugging Face returns it, `userCode`, `expiresIn`, `interval`) and
-then the account, one JSON line each. `hf status` shows the account and `hf
-logout` signs out.
 
 `connections connect --install-skill` installs or refreshes the bundled Magnitude skill in the selected
 harness's supported user-wide location before applying the connection.

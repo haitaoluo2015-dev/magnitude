@@ -16,8 +16,6 @@ describe("memoryLimits config schema and helpers", () => {
     expect(Option.isNone(normalizeMemoryLimitsConfig({ host: {}, vram: { reserveBytes: 0 }, devices: {} }))).toBe(true)
 
     const encoded = Schema.encodeSync(MagnitudeConfigSchema)({
-      autoDownloadUpdates: Option.none(),
-      pinnedVersion: Option.none(),
       appearance: Option.none(),
       language: Option.none(),
       modelsDirectory: Option.none(),

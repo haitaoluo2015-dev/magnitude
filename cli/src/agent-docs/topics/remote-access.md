@@ -61,16 +61,16 @@ is needed through this loopback tunnel. Model management commands still run on t
 
 ## Linux servers set up by older versions
 
-A Linux server set up as a system service by an earlier version of Magnitude keeps working after it
-updates: it still runs as `magnitude.service` under the `magnitude` account, with the same address, port and key.
+A Linux server set up as a system service by an earlier version of Magnitude keeps working when a
+newer release is installed: it still runs as `magnitude.service` under the `magnitude` account, with the same address, port and key.
 Its data and configuration are in `/var/lib/magnitude/.magnitude/`, so its configuration file is
 `/var/lib/magnitude/.magnitude/config.json`. Logs: `journalctl -u magnitude`. Other accounts can't use or
 control that service with the `magnitude` command: `magnitude status` reports it as another account's.
 
-## Updates on a server
+## Upgrading a server
 
-A CLI-only install updates itself while `serve` runs, between requests, and clients reconnect when it
-is back. See `magnitude docs headless`.
+A server stays on the version it was installed with. To upgrade, install a newer release
+explicitly; see `magnitude docs headless`.
 
 ## WSL
 

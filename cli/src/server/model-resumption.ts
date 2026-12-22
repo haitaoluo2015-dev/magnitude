@@ -15,7 +15,3 @@ export {
   type ResumeResidentModelsOptions,
   type ResumptionReason,
 }
-
-/** Records the loaded local models before the service stops to install an update. */
-export const recordModelsBeforeUpdate = (endpoint: string, stateDirectory: string) =>
-  recordResidentModelsBestEffort(endpoint, stateDirectory, "Update")

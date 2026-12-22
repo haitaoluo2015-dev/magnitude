@@ -1,17 +1,14 @@
 import { dirname, join, resolve } from "node:path"
-import { FetchHttpClient, FileSystem } from "@effect/platform"
+import { FileSystem } from "@effect/platform"
 import { homedir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { BunContext } from "@effect/platform-bun"
-import { Deferred, Effect, Layer, Option, Ref, Runtime, Schema } from "effect"
+import { Deferred, Effect, Option, Ref, Runtime, Schema } from "effect"
 import { BunSqliteDriverLayer } from "@magnitudedev/storage/sqlite/bun"
 import { bundledWindowsNative } from "@magnitudedev/daemon-management/bun"
 import { applicationNativeHostPath, applicationOwnershipHeld, applicationStateDirectory, holdContainerData, makeUnixProcessContinuation, nativeHostLayer, observeApplicationOwner, resolveApplicationProfile,
-  isLegacyServerMarked, NativeHost, resolveInstalledApplicationRuntime, resolveServiceProxyEnvironment, runHeadlessApplication, selectProxyForUrl, servicePortBound, servicePortLingering, servingBlocker, type ApplicationRuntime } from "@magnitudedev/daemon-management/desktop-native"
-import { containerImage } from "@magnitudedev/daemon-management/application-update"
+  isLegacyServerMarked, NativeHost, resolveInstalledApplicationRuntime, resolveServiceProxyEnvironment, runHeadlessApplication, servicePortBound, servicePortLingering, servingBlocker, type ApplicationRuntime } from "@magnitudedev/daemon-management/desktop-native"
 import { isDevelopmentBuild } from "../runtime/environment"
-import { CLI_VERSION } from "../version"
-import { announceAvailableUpdates, announceFailedUpdates, idleInstallationSystem, initializeContainerUpdates, initializeServeUpdates, makeAvailableNotice, makeDownloadedNotice, makeIdleInstallation, makeImageNotice, prepareServeStartup } from "../server/serve-updates"
 import { recordResidentModels, recordResidentModelsBestEffort, resumeResidentModels } from "../server/model-resumption"
 import { isContainer, renderNodeHint, requireWritableDataDirectory, unopenableRenderNodes } from "../server/container"
 import { resolveServeOwner } from "../server/serve-owner"
@@ -36,7 +33,7 @@ export const runServe = () => Effect.runPromise(Effect.scoped(Effect.gen(functio
   // A server set up before the CLI-only install is converted by its service's next start; until then nothing serves.
   if (yield* isLegacyServerMarked(process.platform)) return yield* new ServeRefused({ message: "This machine's Magnitude server is being converted into a CLI-only install. "
     + "Its service converts it when it next starts: `sudo systemctl restart magnitude`." })
-  const profile = resolveApplicationProfile({ runtime, home: homedir(), platform: process.platform, acceptance: false, environment: process.env })
+  const profile = resolveApplicationProfile({ runtime, home: homedir(), platform: process.platform, environment: process.env })
   const container = yield* isContainer(runtime)
   if (container) yield* requireWritableDataDirectory(profile.dataDirectory)
   const stateDirectory = yield* applicationStateDirectory({ platform: process.platform, dataDirectory: profile.dataDirectory, override: Option.fromNullable(process.env.MAGNITUDE_DESKTOP_STATE_DIR) })
@@ -45,13 +42,6 @@ export const runServe = () => Effect.runPromise(Effect.scoped(Effect.gen(functio
   const ready = yield* Ref.make(false)
   const notify = (line: string) => Effect.sync(() => { process.stderr.write(`${line}\n`) })
   if (container) yield* Effect.forEach(yield* unopenableRenderNodes(), node => notify(renderNodeHint(node)))
-  // `serve` installs downloaded updates at idle points when it may install unattended. A Windows desktop
-  // installation only prepares them; a container never installs one, because its image is the installation.
-  const idle = runtime._tag === "Installed" && (process.platform !== "win32" || runtime.layout === "Standalone") && !container
-    ? Option.some(yield* makeIdleInstallation.pipe(Effect.provide(idleInstallationSystem({ runtime, profile, stateDirectory, addon, owner, notify }))))
-    : Option.none()
-  const updateHooks = Option.isSome(idle) ? { installWhenIdle: idle.value.installWhenIdle, startupFailed: idle.value.startupFailed }
-    : runtime._tag === "Installed" && !container ? { updateReady: yield* makeDownloadedNotice(notify) } : {}
   const windowsProxyResolver = process.platform === "win32"
     ? (probeHttpUrl: string, probeHttpsUrl: string) => NativeHost.pipe(
         Effect.flatMap(native => native.resolveWindowsSystemProxy
@@ -68,25 +58,6 @@ export const runServe = () => Effect.runPromise(Effect.scoped(Effect.gen(functio
     allowKeychain: owner !== "service" && !process.env.SSH_CONNECTION && !process.env.SSH_TTY,
     ...(windowsProxyResolver ? { resolveWindowsSystemProxy: windowsProxyResolver } : {}),
   })
-  const updateFetchLayer = proxyResolution.source === "macos-system" || proxyResolution.source === "windows-system"
-    ? Layer.succeed(FetchHttpClient.Fetch, Object.assign(
-      ((input: RequestInfo | URL, init?: RequestInit) => {
-        const target = typeof input === "string" || input instanceof URL ? input : input.url
-        const proxy = selectProxyForUrl(target, proxyResolution.environment)
-        return proxy
-          ? globalThis.fetch(input, { ...init, proxy } as RequestInit)
-          : globalThis.fetch(input, init)
-      }) as typeof globalThis.fetch,
-      { preconnect: globalThis.fetch.preconnect },
-    ))
-    : Layer.empty
-  const availableNotice = yield* makeAvailableNotice(notify, runtime._tag === "Installed" && runtime.layout === "Standalone")
-  const initializeUpdates = (runtime._tag === "Installed" && container
-    ? initializeContainerUpdates(runtime, profile, addon, owner, yield* makeImageNotice(notify))
-    : initializeServeUpdates(runtime, profile, addon, owner).pipe(Effect.tap(updates => Effect.all([
-        announceAvailableUpdates(updates, availableNotice),
-        announceFailedUpdates(updates, notify),
-      ], { concurrency: "unbounded", discard: true }).pipe(Effect.forkScoped)))).pipe(Effect.provide(updateFetchLayer))
   const fs = yield* FileSystem.FileSystem
   const scope = yield* Effect.scope
   const native = process.platform === "win32" ? bundledWindowsNative.host : nativeHostLayer(addon)
@@ -138,26 +109,20 @@ export const runServe = () => Effect.runPromise(Effect.scoped(Effect.gen(functio
     onBeforeAttempt: Ref.set(ready, false),
     runAttempt: runHeadlessApplication({
       runtime, profile, stateDirectory, home: homedir(), environment: proxyResolution.environment,
-      prepareStartup: prepareServeStartup(runtime, profile, stateDirectory).pipe(
-        Effect.provide(process.platform === "win32" ? bundledWindowsNative.host : nativeHostLayer(addon))),
-      initializeUpdates, ...(container ? { container: { image: containerImage(CLI_VERSION) } } : {}),
-      currentVersion: CLI_VERSION,
-      ...updateHooks,
       stopping: reason => Effect.sync(() => { process.stderr.write(reason === "DesktopTakeover"
         ? "The desktop app was opened and is taking over. This server will resume when it quits.\n"
         : reason === "Restart" ? "Restarting the Magnitude server.\n"
-        : reason === "InstallUpdate" ? "Stopping the service to install the downloaded update; clients reconnect when it is back.\n"
         : "Stopping the Magnitude server.\n") }).pipe(
         // Hold off desktop polling briefly during takeover so Desktop consumes the handoff record first.
         Effect.zipRight(reason === "DesktopTakeover" ? Ref.set(lastRecordedDesktop, Date.now()) : Effect.void),
         // The owner that starts next loads the same models again.
         Effect.zipRight(
-          reason === "InstallUpdate" || reason === "DesktopTakeover" || reason === "Restart"
+          reason === "DesktopTakeover" || reason === "Restart"
             ? Ref.get(ready).pipe(Effect.flatMap(wasReady => wasReady
               ? recordResidentModelsBestEffort(
                   profile.endpoint,
                   stateDirectory,
-                  reason === "InstallUpdate" ? "Update" : reason === "DesktopTakeover" ? "Headless" : "Restart",
+                  reason === "DesktopTakeover" ? "Headless" : "Restart",
                 ).pipe(Effect.provideService(FileSystem.FileSystem, fs))
               : Effect.void))
             : Effect.void,
@@ -171,7 +136,6 @@ export const runServe = () => Effect.runPromise(Effect.scoped(Effect.gen(functio
             Effect.zipRight(resumeResidentModels(profile.endpoint, stateDirectory, notify).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.forkIn(scope))))
           : Effect.void)),
     }).pipe(Effect.provide(native)),
-    onInstallUpdate: Option.isSome(idle) ? idle.value.install : Effect.void,
   })
 })).pipe(Effect.provide([BunContext.layer, BunSqliteDriverLayer]), Effect.catchAll(error => Effect.sync(() => {
   process.stderr.write(`${error.message}\n`)

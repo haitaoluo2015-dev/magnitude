@@ -4,10 +4,9 @@ import { posix, win32 } from "node:path"
 import { MAGNITUDE_RPC_VERSION } from "@magnitudedev/sdk"
 import { resolveServicePort } from "@magnitudedev/storage"
 import { mergeWindowsEnvironment, nativeWindowsJobOwnerLayer, nativeWindowsPrivatePipesLayer } from "@magnitudedev/utils/windows-native"
-import { makeUnixOwnedChildSpawner, OwnedChildSpawner, OwnedChildSpawnFailed, type OwnedChildCommand } from "./owned-child"
+import { makeUnixOwnedChildSpawner, OwnedChildSpawner, type OwnedChildCommand } from "./owned-child"
 import { makeWindowsOwnedChildSpawner } from "./windows-owned-child"
 import { makeOwnedService, type OwnerAgent } from "./owned-service"
-import { previousInstallationUpgrade } from "./previous-installation-live"
 import { checkServicePort, requireServicePort, takeOverServicePort } from "./service-port"
 import { ensureLoopbackNoProxy } from "./proxy-environment"
 import type { ChildOutputMode } from "./child-output"
@@ -60,13 +59,13 @@ const paths = (platform: string) => platform === "win32" ? win32 : posix
 /** Selection is observational; only native owner admission creates protected state. */
 export const resolveApplicationProfile = (options: {
   readonly runtime: ApplicationRuntime; readonly home: string; readonly platform: string
-  readonly acceptance: boolean; readonly environment: Environment
+  readonly environment: Environment
 }): ApplicationProfile => {
-  const { runtime, environment, acceptance } = options
-  const isolated = acceptance || runtime._tag === "Development" || environment.MAGNITUDE_DEV_DATA_DIR !== undefined
+  const { runtime, environment } = options
+  const isolated = runtime._tag === "Development" || environment.MAGNITUDE_DEV_DATA_DIR !== undefined
   const dataDirectory = environment.MAGNITUDE_DEV_DATA_DIR ?? paths(options.platform).join(options.home,
-    acceptance ? ".magnitude-update-acceptance" : runtime._tag === "Installed" ? ".magnitude" : ".magnitude-desktop-dev")
-  const port = resolveServicePort({ dataDirectory, isolated, acceptance, environment, platform: options.platform })
+    runtime._tag === "Installed" ? ".magnitude" : ".magnitude-desktop-dev")
+  const port = resolveServicePort({ dataDirectory, isolated, environment, platform: options.platform })
   return { dataDirectory, isolated, port, endpoint: `http://127.0.0.1:${port}` }
 }
 
@@ -105,7 +104,7 @@ export const applicationServiceCommand = (options: {
 /** Called within the retained application owner's scope, after installation admission. */
 export const makeApplicationService = (options: {
   readonly runtime: ApplicationRuntime; readonly profile: ApplicationProfile
-  readonly stateDirectory: string; readonly home: string; readonly environment: Environment
+  readonly environment: Environment
   /** Optional lazy environment resolver (e.g. async shell/proxy resolution) awaited in the supervisor spawn fiber so UI startup never blocks. */
   readonly resolveEnvironment?: Effect.Effect<Environment>
   readonly output: ChildOutputMode
@@ -120,12 +119,8 @@ export const makeApplicationService = (options: {
     const jobs = yield* Layer.build(nativeWindowsJobOwnerLayer(addon))
     return yield* makeWindowsOwnedChildSpawner.pipe(Effect.provide(pipes), Effect.provide(jobs))
   }) : yield* makeUnixOwnedChildSpawner
-  const upgrade: Effect.Effect<void, { readonly message: string }> = options.runtime._tag === "Installed" && !options.profile.isolated && process.platform !== "win32"
-    ? yield* previousInstallationUpgrade({ home: options.home, dataDirectory: options.profile.dataDirectory, stateDirectory: options.stateDirectory })
-    : Effect.void
   const command = applicationServiceCommand({ ...options, platform: process.platform, architecture: process.arch })
   if (options.admission === "Immediate") {
-    yield* upgrade.pipe(Effect.mapError(error => new OwnedChildSpawnFailed({ executable: command.executable, message: error.message })))
     yield* checkServicePort(options.profile.port, command.executable)
   }
   const checked = yield* requireServicePort(options.profile.port).pipe(Effect.provideService(OwnedChildSpawner, spawner))
@@ -134,9 +129,7 @@ export const makeApplicationService = (options: {
     ? options.resolveEnvironment.pipe(Effect.map(environment =>
         applicationServiceCommand({ ...options, environment, platform: process.platform, architecture: process.arch })))
     : Effect.succeed(base)
-  const admitted = OwnedChildSpawner.of({ spawn: base => (options.admission === "Supervised" ? upgrade : Effect.void).pipe(
-    Effect.mapError(error => new OwnedChildSpawnFailed({ executable: base.executable, message: error.message })),
-    Effect.zipRight(takeOver),
+  const admitted = OwnedChildSpawner.of({ spawn: base => takeOver.pipe(
     Effect.zipRight(resolveCommand(base)),
     Effect.flatMap(checked.spawn),
   ) })

@@ -51,7 +51,6 @@ describe("shell completion generation", () => {
       "_verify-windows-installation",
       "native-runtime-check",
       "_convert-server",
-      "_install-application-update",
     ]) {
       expect(script).not.toContain(hidden)
     }

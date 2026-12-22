@@ -9,11 +9,8 @@ import {
 } from "@magnitudedev/sdk"
 import { Option } from "effect"
 
-export const HUGGING_FACE_LOGIN_COMMAND = "magnitude hf login"
-
-/** What a gated repository needs, with the step that provides it from a terminal. */
 export const huggingFaceAccessText = (access: HuggingFaceAccess, repository: Option.Option<string>): string => {
-  if (access === "SignIn") return `${huggingFaceAccessMessage(access)} Run \`${HUGGING_FACE_LOGIN_COMMAND}\`.`
+  if (access === "SignIn") return huggingFaceAccessMessage(access)
   return Option.match(repository, {
     onNone: () => huggingFaceAccessMessage(access),
     onSome: (name) => `Accept this model's terms on Hugging Face: ${huggingFaceRepositoryUrl(name)} — then try again. Some models also need the author's approval.`,

@@ -20,7 +20,6 @@ const commands = [
   ["models", "folders", "enable", "ollama"], ["models", "folders", "disable", "lm-studio"],
   ["models", "pull", "owner/repo:Q4_K_M", "--drafter", "none"],
   ["models", "show", "https://huggingface.co/owner/repo"],
-  ["hf", "login"], ["hf", "status"], ["hf", "logout"],
 ] as const
 
 describe("non-interactive inference commands", () => {

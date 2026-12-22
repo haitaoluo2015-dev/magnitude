@@ -692,7 +692,7 @@ export const parseWindowsSystemProxy = (snapshot: WindowsSystemProxySnapshot): W
 }
 
 /**
- * Single owner of outbound proxy environment resolution for Magnitude's service and update stack:
+ * Single owner of outbound proxy environment resolution for Magnitude's service and CLI stacks:
  * 1. Preserves explicit proxy environment variables from `environment`.
  * 2. Fills missing proxy variables from `fallbackEnvironment` (e.g., login-shell environment on GUI launch).
  * 3. On macOS, when HTTP/HTTPS proxy variables are still unset, resolves System Settings (`scutil --proxy`)

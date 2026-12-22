@@ -25,7 +25,6 @@ const en = {
   modelStatusUnavailable: "Model status unavailable",
   openMagnitude: "Open Magnitude",
   stopModel: "Stop Model",
-  restartToUpdate: "Restart to Update",
   windowUnavailable: "Window unavailable · Open Magnitude to retry",
 } as const
 
@@ -56,7 +55,6 @@ const zhCN: Record<DesktopMessageKey, string> = {
   modelStatusUnavailable: "模型状态不可用",
   openMagnitude: "打开 Magnitude",
   stopModel: "停止模型",
-  restartToUpdate: "重启以更新",
   windowUnavailable: "窗口不可用 · 打开 Magnitude 重试",
 }
 

@@ -96,7 +96,6 @@ import { LocalModelSources } from "./local-model-sources"
 import { LocalModels, projectAssessment, projectFitResidency } from "./local-models"
 import { ModelLocations } from "./model-locations"
 import { drafterInput, parseModelReference, repositoryDisplayName } from "./model-references"
-import { HuggingFaceAccount } from "./hugging-face-account"
 import { productUnsupportedReasons } from "./unsupported-reasons"
 
 /** A drafter choice and whether choosing it started a drafter-only download. */
@@ -192,12 +191,10 @@ const remoteMessage = (cause: GeneratedClientError<unknown>): string => {
   return "The inference service could not read this model."
 }
 
-export const signInRequiredMessage = "Sign in to Hugging Face to use this model."
+export const signInRequiredMessage = "This model is private or gated, so Magnitude can't download it."
 export const termsRequiredMessage = "Accept this model's terms on Hugging Face, then try again. "
   + "Some models also need the author's approval."
-export const repositoryNotFoundMessage = (signedIn: boolean): string => signedIn
-  ? "Repository not found, or your Hugging Face account doesn't have access to it. Check the name."
-  : "Repository not found, or it's private or gated. Check the name, or sign in to Hugging Face if you have access."
+export const repositoryNotFoundMessage = "Repository not found, or it's private or gated. Check the name."
 export const referencedRepository = (reference: string): string =>
   /^(?:https?:\/\/(?:www\.)?(?:huggingface\.co|hf\.co)\/)?([\w.-]+\/[\w.-]+)/.exec(reference.trim())?.[1] ?? reference
 export const noGgufFilesMessage = "This repository has no GGUF files Magnitude can use."
@@ -217,7 +214,7 @@ const remoteCode = (cause: GeneratedClientError<unknown>): string | undefined =>
   return typeof code === "string" ? code : undefined
 }
 
-export const candidateFailure = (reference: string, signedIn: boolean) => (cause: GeneratedClientError<unknown>): ModelCandidateError => {
+export const candidateFailure = (reference: string) => (cause: GeneratedClientError<unknown>): ModelCandidateError => {
   switch (cause._tag) {
     case "GeneratedClientRemoteError": {
       if (cause.status === 400 || cause.status === 404) return new InvalidModelReference({ reference, message: remoteMessage(cause) })
@@ -229,7 +226,7 @@ export const candidateFailure = (reference: string, signedIn: boolean) => (cause
         case "hugging_face_access_refused":
           return new ModelSourceUnavailable({ reason: "Refused", message: remoteMessage(cause), retryable: false })
         case "hugging_face_repository_not_found":
-          return new ModelRepositoryNotFound({ reference, message: repositoryNotFoundMessage(signedIn) })
+          return new ModelRepositoryNotFound({ reference, message: repositoryNotFoundMessage })
         case "hugging_face_repository_without_gguf":
           return new ModelSourceUnavailable({ reason: "Unavailable", message: noGgufFilesMessage, retryable: false })
         case "integrity_failed":
@@ -334,7 +331,6 @@ export const makeCustomModelCommandsLive = (
   | CustomModels
   | CustomModelReconciler
   | ModelLocations
-  | HuggingFaceAccount
   | FileSystem.FileSystem
 > => Layer.scoped(CustomModelCommands, Effect.gen(function* () {
   const assessmentWait = Duration.decode(options.assessmentWait ?? DEFAULT_CONTEXT_ASSESSMENT_WAIT)
@@ -348,13 +344,11 @@ export const makeCustomModelCommandsLive = (
   const reconciler = yield* CustomModelReconciler
   const locations = yield* ModelLocations
   const fs = yield* FileSystem.FileSystem
-  const huggingFace = yield* HuggingFaceAccount
 
   const assessmentsSnapshot = assessments.get.pipe(Effect.map(({ state }) => state))
 
-  const candidateFailed = (reference: string) => (cause: GeneratedClientError<unknown>) => huggingFace.account.pipe(
-    Effect.flatMap((account) => Effect.fail(candidateFailure(reference, account._tag === "SignedIn")(cause))),
-  )
+  const candidateFailed = (reference: string) => (cause: GeneratedClientError<unknown>) =>
+    Effect.fail(candidateFailure(reference)(cause))
 
   const parse = (reference: string) => Either.match(parseModelReference(reference, locations.environment), {
     onLeft: (message) => Effect.fail(new InvalidModelReference({ reference, message })),

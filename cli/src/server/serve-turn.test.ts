@@ -55,7 +55,6 @@ describe("serve turn-taking and takeover retry loop", () => {
           if (attempts === 2) return Effect.fail(ownershipError)
           return Effect.succeed<HeadlessStop>("Requested")
         }),
-        onInstallUpdate: Effect.void,
       })
 
       return { attempts, lockPolls, notices }
@@ -88,7 +87,6 @@ describe("serve turn-taking and takeover retry loop", () => {
           attempts++
           return attempts === 1 ? Effect.fail(ownershipError) : Effect.succeed<HeadlessStop>("Requested")
         }),
-        onInstallUpdate: Effect.void,
       })
     }))
 
@@ -114,7 +112,6 @@ describe("serve turn-taking and takeover retry loop", () => {
         onReplacedByDesktop: Effect.void,
         onBeforeAttempt: Effect.void,
         runAttempt: Effect.suspend(() => { attempts++; return Effect.fail(ownershipError) }),
-        onInstallUpdate: Effect.void,
       }))
     }))
 
@@ -144,7 +141,6 @@ describe("serve turn-taking and takeover retry loop", () => {
         onReplacedByDesktop: Effect.void,
         onBeforeAttempt: Effect.void,
         runAttempt: Effect.suspend(() => { attempts++; return Effect.fail(headlessRunningError) }),
-        onInstallUpdate: Effect.void,
       }))
     }))
 
@@ -174,7 +170,6 @@ describe("serve turn-taking and takeover retry loop", () => {
         onReplacedByDesktop: Effect.void,
         onBeforeAttempt: Effect.void,
         runAttempt: Effect.suspend(() => { attempts++; return Effect.fail(ownershipError) }),
-        onInstallUpdate: Effect.void,
       }))
     }))
 
@@ -209,7 +204,6 @@ describe("serve turn-taking and takeover retry loop", () => {
         onReplacedByDesktop: Effect.void,
         onBeforeAttempt: Effect.void,
         runAttempt: Effect.suspend(() => { attempts++; return Effect.fail(ownershipError) }),
-        onInstallUpdate: Effect.void,
       }))
     }))
 
@@ -252,7 +246,7 @@ describe("serve turn-taking and takeover retry loop", () => {
           if (attempts === 2) return Effect.fail<ApplicationOwnershipFailed | HeadlessApplicationFailed>(portError)
           return Effect.succeed<HeadlessStop>("Requested")
         }),
-        onInstallUpdate: Effect.void,
+
       })
     }))
 

@@ -22,6 +22,6 @@ describe("installation kind", () => {
   })
   it("gives a container's headless owner only restarting", () => {
     expect(headlessCapabilities(true)).toEqual(["RestartService"])
-    expect(headlessCapabilities(false)).toEqual(["Updates", "RestartService", "Quit"])
+    expect(headlessCapabilities(false)).toEqual(["RestartService", "Quit"])
   })
 })

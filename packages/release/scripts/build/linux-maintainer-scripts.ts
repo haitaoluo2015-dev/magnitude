@@ -1,10 +1,8 @@
 import { LINUX_DESKTOP_PACKAGE_NAME } from "../../src/executables"
-import { linuxSudoersPath } from "./linux-system-files"
 
-/**
- * Removing the package removes the update helper an unconverted server's sudoers rule names, so removal
- * (not upgrade) deletes the rule too.
- */
+/** Written by `magnitude server setup` before the CLI-only install; package removal (not upgrade) deletes it. */
+export const linuxSudoersPath = "/etc/sudoers.d/magnitude"
+
 export const removeServerGrant = `rm -f ${linuxSudoersPath}\n`
 
 /**

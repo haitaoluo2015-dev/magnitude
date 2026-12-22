@@ -4,7 +4,6 @@ import { dirname, join } from "node:path"
 import { Effect, Option, Schema } from "effect"
 import { NativeHost } from "./index"
 import { DataFolderUnusable, requestApplication } from "./application-control"
-import { isUpdateInstallationActive } from "./update-installation-lease"
 
 export class ApplicationOwnershipFailed extends Schema.TaggedError<ApplicationOwnershipFailed>()("ApplicationOwnershipFailed", { message: Schema.String }) {}
 /** Which kind of application owns `directory`, or none when no owner answers within a second. */
@@ -100,19 +99,12 @@ export const acquireApplicationOwner = (directory: string, request: ApplicationO
   message: "The existing Magnitude owner has not finished stopping; it has not been replaced.",
 }) }))
 
-const refuseDuringUpdateInstallation = (directory: string) => Effect.gen(function* () {
-  if (yield* isUpdateInstallationActive(directory)) return yield* new ApplicationOwnershipFailed({
-    message: "A Magnitude update is being installed. Retry the command when it finishes.",
-  })
-})
-
 /** Finite mutations use the same kernel ownership, with no control listener, takeover or service. */
 export const acquireApplicationMaintenance = (directory: string) => Effect.gen(function* () {
   const native = yield* NativeHost
   yield* prepareOwnershipDirectory(directory)
   const lock = yield* ownershipLock(native, directory)
   if (Option.isNone(lock)) return yield* applicationAlreadyRunning(directory)
-  yield* refuseDuringUpdateInstallation(directory)
 })
 
 /**
@@ -124,7 +116,7 @@ export const acquireDesktopInstallation = (directory: string) => Effect.gen(func
   yield* prepareOwnershipDirectory(directory)
   for (;;) {
     const lock = yield* ownershipLock(native, directory)
-    if (Option.isSome(lock)) return yield* refuseDuringUpdateInstallation(directory)
+    if (Option.isSome(lock)) return
     const owner = yield* observeApplicationOwner(directory)
     if (!Option.contains(owner, "Headless")) return yield* applicationAlreadyRunning(directory)
     const endpoint = yield* native.inspectEndpoint(directory)

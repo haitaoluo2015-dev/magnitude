@@ -36,10 +36,10 @@ For a Mac that serves other computers or apps without the desktop app:
 curl -fsSL https://magnitude.dev/install.sh | sh
 ```
 
-This installs only the CLI, into `~/.magnitude/cli`, with the `magnitude` command in `~/.magnitude/bin`. It needs no administrator password and updates itself while `magnitude serve` runs. Open a new terminal, then run `magnitude serve`. To keep it running in the background, see [CLI only](/installation/cli-only#keep-it-running-in-the-background). Installing the desktop app later replaces the CLI-only install.
+This installs only the CLI, into `~/.magnitude/cli`, with the `magnitude` command in `~/.magnitude/bin`. It needs no administrator password. Open a new terminal, then run `magnitude serve`. To keep it running in the background, see [CLI only](/installation/cli-only#keep-it-running-in-the-background). Installing the desktop app later replaces the CLI-only install.
 
-## Updates and removal
+## Upgrading and removal
 
-Use **Settings → About** to check for updates, switch to or revert to a specific version, or pin the current release (stored as `"pinnedVersion"` in `~/.magnitude/config.json`). You can also pin at install time with `--desktop --version <version>` or from a terminal with `magnitude update install <version>`, `magnitude update pin`, and `magnitude update unpin`. Restarting to update stops the running model and service.
+Magnitude stays on the version it was installed with. To upgrade, install a newer release explicitly by rerunning the installer (`curl -fsSL https://magnitude.dev/install.sh | sh`, or with `--desktop` for the desktop app); it replaces the application and keeps the running model and service stopped until it starts again.
 
 To remove the app, quit Magnitude and move it from Applications to Trash. To remove a CLI-only install, see [CLI only](/installation/cli-only#uninstall). Your downloaded models and settings live separately under `~/.magnitude`; removing the app does not mean that data has been deleted. Keep that folder if you intend to reinstall.

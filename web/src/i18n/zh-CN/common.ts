@@ -28,7 +28,6 @@ export const common: Record<string, string> = {
   "Workspace": "工作区",
   "Resize sidebar": "调整侧边栏宽度",
   "Expand sidebar": "展开侧边栏",
-  "Expand sidebar, update available": "展开侧边栏，有可用更新",
   "Collapse sidebar": "收起侧边栏",
   "Dismiss navigation": "关闭导航",
   "Models view": "模型视图",

@@ -1,6 +1,11 @@
-import type { DrafterNotUsable, ModelAcquisitionFailure, ModelLocationKind, ModelVersionNotRunnable, UnsupportedReason } from "@magnitudedev/sdk"
+import type { DrafterNotUsable, HuggingFaceAccess, ModelAcquisitionFailure, ModelLocationKind, ModelVersionNotRunnable, UnsupportedReason } from "@magnitudedev/sdk"
 import { formatMemorySize, formatStorageSize } from "../utils/format-bytes"
-import { huggingFaceAccessMessage } from "../hugging-face/account"
+
+/** Why a gated repository's files couldn't be read; its access is granted on Hugging Face itself. */
+export const huggingFaceAccessMessage = (access: HuggingFaceAccess): string =>
+  access === "SignIn"
+    ? "This model is private or gated, so Magnitude can't download it."
+    : "Accept this model's terms on Hugging Face, then try again. Some models also need the author's approval."
 
 export const modelDownloadFailureMessage = (failure: ModelAcquisitionFailure): string => {
   switch (failure._tag) {

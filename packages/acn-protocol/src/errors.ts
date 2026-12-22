@@ -154,19 +154,12 @@ export class ModelRepositoryNotFound extends Schema.TaggedError<ModelRepositoryN
 ) {}
 
 /**
- * A gated Hugging Face repository refused its files: Magnitude isn't signed in to Hugging Face
- * (`SignIn`), or the signed-in account hasn't accepted the repository's terms or been approved
- * (`AcceptTerms`).
+ * A gated Hugging Face repository refused its files: its author's approval or terms on
+ * Hugging Face are required before Magnitude can read them.
  */
 export class HuggingFaceAccessRequired extends Schema.TaggedError<HuggingFaceAccessRequired>()(
   "HuggingFaceAccessRequired",
   { repository: Schema.String, access: HuggingFaceAccessSchema, message: Schema.String },
-) {}
-
-/** A Hugging Face sign-in couldn't start or a sign-out couldn't be saved. */
-export class HuggingFaceSignInFailed extends Schema.TaggedError<HuggingFaceSignInFailed>()(
-  "HuggingFaceSignInFailed",
-  { message: Schema.String },
 ) {}
 
 export const ModelCandidateError = Schema.Union(

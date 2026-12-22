@@ -4,7 +4,6 @@ import { lstat, unlink, chmod } from "node:fs/promises"
 import { Deferred, Effect, Option, Schema, Stream } from "effect"
 import { receiveJsonLines, sendJsonLine } from "@magnitudedev/utils/json-line-channel"
 import { ApplicationIntent, ApplicationRequest, ApplicationSnapshot, ApplicationLoginRequest, ApplicationLoginReply, LoginStartupFailed, type LoginStartupAction, type LoginStartupState } from "@magnitudedev/sdk/desktop-host"
-import { ApplicationUpdateRequest, ApplicationUpdateReply, type ApplicationUpdateAction, type ApplicationUpdateControlFailed, type ApplicationUpdateState } from "@magnitudedev/sdk/desktop-host"
 export { ApplicationIntent, ApplicationRequest, ApplicationSnapshot } from "@magnitudedev/sdk/desktop-host"
 
 export class ApplicationControlFailed extends Schema.TaggedError<ApplicationControlFailed>()("ApplicationControlFailed", { message: Schema.String }) {}
@@ -29,16 +28,10 @@ const validateUnixControlPath = (path: string) => Effect.gen(function* () {
 /** Call only while holding the native lifetime lock, in a private current-user directory.
  * The lock must outlive this server. Unlinking a stale socket never changes the lock inode.
  */
-export interface ApplicationUpdateControlResult {
-  readonly state: ApplicationUpdateState
-  readonly restarting?: boolean
-}
-
 export interface ApplicationControlOptions {
   readonly snapshot: Effect.Effect<ApplicationSnapshot>
   readonly dispatch: (intent: ApplicationIntent) => Effect.Effect<void>
   readonly login: (action: LoginStartupAction) => Effect.Effect<LoginStartupState, LoginStartupFailed>
-  readonly update: (action: ApplicationUpdateAction, targetVersion?: Option.Option<string>) => Effect.Effect<{ readonly state: ApplicationUpdateState; readonly afterReply: Effect.Effect<void>; readonly restarting?: boolean }, ApplicationUpdateControlFailed>
 }
 
 /** The server profile admits every local account to its control socket, as loopback HTTP already does. */
@@ -84,24 +77,8 @@ export const serveApplicationControl = (path: string, options: ApplicationContro
 export const serveApplicationRequests = <E, R>(connections: Stream.Stream<Duplex, E, R>, options: ApplicationControlOptions) =>
   connections.pipe(Stream.mapEffect(socket => Effect.scoped(Effect.gen(function* () {
     yield* Effect.addFinalizer(() => Effect.sync(() => socket.destroy()))
-    const request = yield* receiveJsonLines(socket, Schema.Union(ApplicationRequest, ApplicationLoginRequest, ApplicationUpdateRequest)).pipe(Stream.take(1), Stream.runHead)
+    const request = yield* receiveJsonLines(socket, Schema.Union(ApplicationRequest, ApplicationLoginRequest)).pipe(Stream.take(1), Stream.runHead)
     if (Option.isNone(request)) return
-    if ("update" in request.value) {
-      const result = yield* options.update(request.value.update, request.value.targetVersion).pipe(Effect.either)
-      yield* sendJsonLine(
-        socket,
-        ApplicationUpdateReply,
-        result._tag === "Left"
-          ? result.left
-          : {
-              _tag: "Update",
-              state: result.right.state,
-              ...(result.right.restarting !== undefined ? { restarting: result.right.restarting } : {}),
-            },
-      )
-      if (result._tag === "Right") yield* result.right.afterReply
-      return
-    }
     if ("login" in request.value) {
       const reply = yield* options.login(request.value.login).pipe(Effect.map(state => ({ _tag: "LoginStartup" as const, state })), Effect.catchAll(Effect.succeed))
       yield* sendJsonLine(socket, ApplicationLoginReply, reply)
@@ -142,16 +119,3 @@ export const requestApplication = (path: string, intent: ApplicationIntent) => e
 export const requestLoginStartup = (path: string, login: LoginStartupAction) => exchange(path, ApplicationLoginRequest, { version: 1 as const, login }, ApplicationLoginReply).pipe(
   Effect.flatMap(reply => reply._tag === "LoginStartupFailed" ? Effect.fail(reply) : Effect.succeed(reply.state)),
 )
-export const requestApplicationUpdate = (
-  path: string,
-  update: ApplicationUpdateAction,
-  targetVersion: Option.Option<string> = Option.none(),
-): Effect.Effect<ApplicationUpdateControlResult, ApplicationControlFailed | ApplicationControlUnavailable | ApplicationControlClosed | DataFolderUnusable | ApplicationUpdateControlFailed> =>
-  exchange(path, ApplicationUpdateRequest, { version: 1 as const, update, targetVersion }, ApplicationUpdateReply, 20000).pipe(
-    Effect.flatMap(reply => reply._tag === "ApplicationUpdateControlFailed"
-      ? Effect.fail(reply)
-      : Effect.succeed({
-          state: reply.state,
-          ...(reply.restarting !== undefined ? { restarting: reply.restarting } : {}),
-        })),
-  )

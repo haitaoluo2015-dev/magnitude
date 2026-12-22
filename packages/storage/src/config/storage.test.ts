@@ -79,24 +79,6 @@ describe("authored configuration boundary", () => {
     expect(persisted.appearance).toBe("dark")
   })
 
-  it("decodes a valid semver pinnedVersion and recovers from malformed values", async () => {
-    const paths = makeGlobalStoragePaths(root)
-    await Bun.write(paths.configFile, JSON.stringify({ pinnedVersion: "0.3.16" }))
-    const loaded = await Effect.runPromise(Effect.gen(function* () {
-      const config = yield* makeConfigStorage()
-      return yield* config.load()
-    }).pipe(Effect.provide(dependencies())))
-    expect(loaded.pinnedVersion).toEqual(Option.some("0.3.16"))
-
-    expect(Either.isLeft(Schema.decodeUnknownEither(MagnitudeConfigSchema)({ pinnedVersion: "v0.3.16" }))).toBe(true)
-    await Bun.write(paths.configFile, JSON.stringify({ pinnedVersion: "v0.3.16" }))
-    const recovered = await Effect.runPromise(Effect.gen(function* () {
-      const config = yield* makeConfigStorage()
-      return yield* config.load()
-    }).pipe(Effect.provide(dependencies())))
-    expect(recovered.pinnedVersion).toEqual(Option.none())
-  })
-
   it("decodes modelIdleTimeoutMinutes and recovers from values the engine cannot take", async () => {
     const paths = makeGlobalStoragePaths(root)
     const load = () => Effect.runPromise(Effect.gen(function* () {

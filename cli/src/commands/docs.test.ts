@@ -39,7 +39,7 @@ describe("Magnitude documentation", () => {
     expect(result.output).not.toContain("-AtLogOn")
     expect(result.output).toContain("-ExecutionTimeLimit ([TimeSpan]::Zero)")
     expect(result.output).toContain("Unregister-ScheduledTask")
-    expect(result.output).toContain("autoDownloadUpdates")
+    expect(result.output).toContain("Magnitude stays on the version it was installed with")
     expect(result.output).not.toMatch(/cli\/(current|<version>|\d)[^`\n]*magnitude serve/)
   })
 

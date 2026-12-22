@@ -3,23 +3,22 @@ import { Clock, Duration, Effect, Layer, Option, Schedule, Schema } from "effect
 import { join } from "node:path"
 import { localModelResidency, MagnitudeClient, ModelIdSchema, type ModelId } from "@magnitudedev/sdk"
 
-export const ResumptionReasonSchema = Schema.Literal("Update", "Desktop", "Headless", "Restart")
+export const ResumptionReasonSchema = Schema.Literal("Desktop", "Headless", "Restart")
 export type ResumptionReason = typeof ResumptionReasonSchema.Type
 
 /**
- * The local models that were loaded before an update, restart, or Headless <-> Desktop ownership
- * handoff, so the next owner loads them again. A record older than `freshness` belongs to a stop
- * that never resumed and is ignored.
+ * The local models that were loaded before a restart or a Headless <-> Desktop ownership handoff,
+ * so the next owner loads them again. A record older than `freshness` belongs to a stop that never
+ * resumed and is ignored.
  */
 const ResidentModels = Schema.parseJson(Schema.Struct({
   recordedAt: Schema.Number,
-  // Versions before handoff recorded only updates, and wrote no reason.
-  after: Schema.optionalWith(ResumptionReasonSchema, { default: () => "Update" as const }),
+  after: ResumptionReasonSchema,
   models: Schema.Array(ModelIdSchema),
 }))
 
 const freshness = Duration.minutes(15)
-const recordFile = (stateDirectory: string) => join(stateDirectory, "models-after-update.json")
+const recordFile = (stateDirectory: string) => join(stateDirectory, "models-before-restart.json")
 
 const withLocalService = <A, E>(origin: string, use: (client: MagnitudeClient) => Effect.Effect<A, E>) =>
   Effect.scoped(Effect.flatMap(MagnitudeClient, use)).pipe(
@@ -89,7 +88,7 @@ export const recordResidentModels = (
   yield* fs.writeFileString(file, encoded)
 })
 
-/** Records loaded local models before stopping for an update, restart, or ownership handoff. */
+/** Records loaded local models before stopping for a restart or an ownership handoff. */
 export const recordResidentModelsBestEffort = (
   endpoint: string,
   stateDirectory: string,
@@ -100,7 +99,7 @@ export const recordResidentModelsBestEffort = (
 )
 
 /**
- * Once a new owner's service is ready after an update, restart, or Headless <-> Desktop handoff,
+ * Once a new owner's service is ready after a restart or a Headless <-> Desktop handoff,
  * loads the recorded models again and removes the record.
  */
 export const resumeResidentModels = (
@@ -124,14 +123,12 @@ export const resumeResidentModels = (
 }).pipe(Effect.catchAll(error => Effect.logWarning(`Could not read the models to load again: ${String(error)}`)))
 
 const recordOccasion: Record<ResumptionReason, string> = {
-  Update: "the update",
   Desktop: "the desktop app stops",
   Headless: "handing off to the desktop app",
   Restart: "the restart",
 }
 
 const resumeOccasion: Record<ResumptionReason, string> = {
-  Update: "after the update",
   Desktop: "now that the desktop app has quit",
   Headless: "after taking over from the background server",
   Restart: "after the restart",

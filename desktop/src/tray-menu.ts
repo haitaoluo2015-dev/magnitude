@@ -10,12 +10,10 @@ interface TrayActions {
   readonly open: (page?: ApplicationPage) => void
   readonly stopModel: () => void
   readonly quit: () => void
-  readonly restartUpdate: () => void
 }
 export const buildTrayMenu = (state: {
   readonly service: OwnedServiceState["_tag"] | "Unknown"
   readonly model: typeof ModelTrayPresentation.Type
-  readonly updateReady: boolean
 }, actions: TrayActions, language: DesktopLanguage = "en") => {
   const text = desktopMessages[language]
   return [
@@ -29,7 +27,6 @@ export const buildTrayMenu = (state: {
     { label: text.settings, click: () => actions.open("settings") },
     ...(state.service === "Ready" && state.model.canStop ? [{ label: text.stopModel, click: actions.stopModel }] : []),
     { type: "separator" as const },
-    ...(state.updateReady ? [{ label: text.restartToUpdate, click: actions.restartUpdate }] : []),
     { label: text.quit, click: actions.quit },
   ]
 }

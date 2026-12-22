@@ -13,11 +13,11 @@ it("defaults to the system language and persists language without replacing othe
     const preferences = await make()
     expect(await Effect.runPromise(preferences.read)).toBe("system")
     const path = join(directory, "config.json")
-    await writeFile(path, JSON.stringify({ autoDownloadUpdates: false, appearance: "dark", extra: { value: 42 } }))
+    await writeFile(path, JSON.stringify({ appearance: "dark", extra: { value: 42 } }))
     for (const language of ["en", "zh-CN", "system"] as const) {
       await Effect.runPromise(preferences.write(language))
       expect(await Effect.runPromise((await make()).read)).toBe(language)
-      expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({ language, autoDownloadUpdates: false, appearance: "dark", extra: { value: 42 } })
+      expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({ language, appearance: "dark", extra: { value: 42 } })
     }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
