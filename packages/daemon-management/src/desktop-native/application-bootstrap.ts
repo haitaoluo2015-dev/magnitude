@@ -1,5 +1,6 @@
 import { Effect, Layer, Option, Schema } from "effect"
 import { FileSystem } from "@effect/platform"
+import { existsSync } from "node:fs"
 import { posix, win32 } from "node:path"
 import { MAGNITUDE_RPC_VERSION } from "@magnitudedev/sdk"
 import { resolveServicePort } from "@magnitudedev/storage"
@@ -81,10 +82,17 @@ export const applicationServiceCommand = (options: {
 }): OwnedChildCommand => {
   const { runtime, profile, environment, platform, architecture } = options
   const path = paths(platform)
+  // A packaged engine lives beside resources in desktop installs and one level up in portable layouts.
+  const bundledEngine = runtime._tag === "Installed"
+    ? [
+        path.join(runtime.resourcesDirectory, "engine", "installation.json"),
+        path.join(path.dirname(runtime.resourcesDirectory), "engine", "installation.json"),
+      ].find(candidate => existsSync(candidate))
+    : undefined
   const overrides = {
     MAGNITUDE_NATIVE_HOST: applicationNativeHostPath(runtime, platform, architecture),
     ...(environment.MAGNITUDE_ICN_PATH ? {} : runtime._tag === "Installed" ? {
-      MAGNITUDE_ICN_PATH: path.join(runtime.resourcesDirectory, "engine", "installation.json"),
+      MAGNITUDE_ICN_PATH: bundledEngine ?? path.join(runtime.resourcesDirectory, "engine", "installation.json"),
     } : {
       MAGNITUDE_ICN_PATH: path.join(runtime.repository, "inference/target/development/installation.json"),
     }),
