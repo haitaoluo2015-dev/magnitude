@@ -99,7 +99,7 @@ import { onboardingCompletedHere, recordOnboardingCompleted } from "./components
 import { useRecommendations } from "./components/models/recommendations"
 import { ChatModelSettings, chatSettingsTarget } from "./components/chat/model-settings"
 import { SidebarChats, type SidebarServiceState } from "./components/chat/sidebar-list"
-import { SidebarUpdatePill, SidebarUpdateProvider, buildVersionChoices, compareSemver, pinnedVersionOf, updateAlertDescription, useApplicationOwner, useApplicationUpdateActions, useApplicationUpdateObservation, useSidebarUpdate, versionSwitchInstruction, type UpdateTransfer } from "./components/application-update"
+import { useApplicationOwner } from "./components/application-update"
 
 const ALL_INTERFACES = "all"
 const formatHost = (address: string) => address.includes(":") ? `[${address}]` : address
@@ -579,164 +579,11 @@ function NetworkAccessRows() {
 const failedUpdatePhrase = { verify: "couldn’t be verified", install: "failed to install", authorization: "wasn’t authorized to install", startup: "failed to start" } as const
 
 function AboutRow() {
-  const t = useT()
-  const { remote } = useRemoteAccess()
   const client = useAgentClient()
   const health = useAtomValue(client.Connection.Health({})).result
   const runningVersion = Result.isSuccess(health) ? String(health.value.version) : undefined
-  const { observation, snapshot } = useApplicationUpdateObservation()
-  const { check, discard, download, restart, checking, downloading, restarting, discarding, pending, dialog } = useApplicationUpdateActions()
-  const pinned = pinnedVersionOf(snapshot)
-  const canManageUpdates = !remote
-  const version = runningVersion
-    ? Option.match(pinned, {
-      onNone: () => `Magnitude ${runningVersion}`,
-      onSome: value => value === runningVersion ? `Magnitude ${runningVersion} · ${t("Pinned")}` : `Magnitude ${runningVersion} · ${t("Pinned to {version}", { version: value })}`,
-    })
-    : Result.isFailure(health) ? "Magnitude" : <SkeletonLine className="h-5 text-sm" width="120px" />
-  const current: UpdateTransfer | undefined = snapshot?.transfer
-  const message = !current ? Result.isFailure(observation) ? t("Update status unavailable.") : t("Reading update status…")
-    : current._tag === "Idle" ? Option.match(pinned, {
-      onNone: () => snapshot?.check._tag === "Succeeded" ? t("You’re up to date.") : t("Checks for updates automatically."),
-      onSome: () => t("Automatic updates are paused."),
-    })
-    : current._tag === "Available" ? Option.match(pinned, {
-      onNone: () => t("Version {version} is available · {size}{failed}", {
-        version: current.version,
-        size: formatStorageSize(current.bytes),
-        failed: Option.match(current.failed, {
-          onNone: () => "", onSome: failed => t(" · It {reason} on this computer, so it isn’t downloaded automatically.", { reason: t(failedUpdatePhrase[failed]) }) }),
-      }),
-      onSome: value => t("Pinned to {version} · Version {available} is available.", { version: value, available: current.version }),
-    })
-    : current._tag === "Downloading" ? t("Downloading version {version} · {completed} of {total}", { version: current.version, completed: formatStorageSize(current.completed), total: formatStorageSize(current.total) })
-    : current._tag === "Cancelling" ? t("Stopping automatic download…")
-    : current._tag === "Staging" ? t("Preparing version {version}…", { version: current.version })
-    : current._tag === "Ready" ? t("Version {version} is ready. Restarting stops the running model and service.", { version: current.version })
-    : current._tag === "ImageAvailable" ? t("Version {version} is available. Pull the new image and recreate the container.", { version: current.version })
-    : current._tag === "Closed" ? t("Magnitude is quitting…") : current._tag === "Unavailable" ? t("Updates aren’t available right now.") : undefined
-  const actionFailure = firstFailure([checking, downloading, restarting, discarding])
-  const checkFailed = snapshot?.check._tag === "Failed"
-  const installable = current?._tag === "Ready" || current?._tag === "InstallationFailed"
-  const hasFailure = Boolean(actionFailure || checkFailed || current?._tag === "Failed" || current?._tag === "InstallationFailed")
-  const busy = pending || checking.waiting || snapshot?.check._tag === "Checking"
-  const actions = <>
-    {canManageUpdates && installable ? <><NoticeAction disabled={busy} onClick={() => restart()}>{t("Retry update")}</NoticeAction><NoticeAction disabled={busy} onClick={() => discard()}>{t("Discard download")}</NoticeAction></>
-      : canManageUpdates && current?._tag === "Available" && Option.isNone(pinned) ? <NoticeAction disabled={busy} onClick={() => download()}>{t("Download update")}</NoticeAction>
-      : current && !["Unavailable", "Closed"].includes(current._tag) ? <NoticeAction disabled={busy} onClick={() => check()}>{t("Check for updates")}</NoticeAction> : null}
-  </>
-  const restartLabel = installable && current.explicit ? t("Restart to install {version}", { version: current.version }) : t("Restart to update")
-  return <>{dialog}<SettingsRow label={version} hint={Result.isInitial(observation) ? <SkeletonLine className="h-4 text-xs" width="160px" /> : message}
-    children={current?._tag === "ImageAvailable" && <div className="mt-2"><CopyCommand command={`docker pull ${current.image}`} label={t("Copy pull command")} /></div>}
-    alert={hasFailure && !busy ? <ErrorNotice
-      title={Result.isFailure(discarding) && !discarding.waiting ? t("Couldn’t discard the update") : current?._tag === "InstallationFailed" ? t("Update {version} wasn’t completed", { version: current.version }) : checkFailed ? t("Couldn’t check for updates") : t("The update couldn’t finish")}
-      description={updateAlertDescription(snapshot)}
-      actions={actions} /> : undefined}
-    control={hasFailure ? busy ? <span className="text-xs text-slate-500">{t("Working…")}</span> : null : <>
-      {canManageUpdates && installable && <Button size="sm" variant="ghost" disabled={pending} onClick={() => discard()}>{t("Discard download")}</Button>}
-      {canManageUpdates && installable ? <Button size="sm" disabled={pending} onClick={() => restart()}>{restartLabel}</Button>
-        : canManageUpdates && current?._tag === "Available" && Option.isNone(pinned) ? <Button size="sm" disabled={pending} onClick={() => download()}>{t("Download update")}</Button>
-        : current && !["Unavailable", "Closed"].includes(current._tag) ? <Button size="sm" variant="outline" disabled={busy} onClick={() => check()}>{busy ? t("Checking…") : t("Check for updates")}</Button>
-        : null}
-    </>} /></>
-}
-
-function VersionRow() {
-  const t = useT()
-  const { remote } = useRemoteAccess()
-  const client = useAgentClient()
-  const health = useAtomValue(client.Connection.Health({})).result
-  const runningVersion = Result.isSuccess(health) ? String(health.value.version) : undefined
-  const { supports, snapshot } = useApplicationUpdateObservation()
-  const { setPin, installVersion, refresh, settingPin, installingVersion, pending } = useApplicationUpdateActions()
-  const [selectedTarget, setSelectedTarget] = useState<string | null>(null)
-  useEffect(() => { if (!remote) refresh() }, [client, remote])
-  if (!snapshot) return null
-  const isDocker = Option.contains(snapshot.downgradeMode ?? Option.none(), "Docker")
-  if (remote && !isDocker) return null
-  if (!supports("Updates") && !isDocker) return null
-  if (snapshot.transfer._tag === "Unavailable" && !isDocker) return null
-  const pinned = pinnedVersionOf(snapshot)
-  const previous = snapshot.previousVersion ?? Option.none<string>()
-  const versionsState = Option.getOrElse(snapshot.availableVersions ?? Option.none(), () => ({ _tag: "Idle" as const }))
-  const remoteVersions = versionsState._tag === "Loaded" ? versionsState.versions : []
-  const choices = buildVersionChoices({ remoteVersions, currentVersion: runningVersion, previousVersion: previous, pinnedVersion: pinned })
-  const activeTransfer = snapshot.transfer._tag === "Downloading" || snapshot.transfer._tag === "Staging" || snapshot.transfer._tag === "Cancelling"
-  const closed = snapshot.transfer._tag === "Closed"
-  const disabled = pending || activeTransfer || closed
-  const pinnedDiffers = selectedTarget === null && Option.isSome(pinned) && runningVersion !== undefined && pinned.value !== runningVersion
-  const selectedInstruction = selectedTarget ? versionSwitchInstruction(snapshot.downgradeMode, runningVersion, selectedTarget) : Option.none()
-  const pinnedInstruction = pinnedDiffers && Option.isSome(pinned)
-    ? versionSwitchInstruction(snapshot.downgradeMode, runningVersion, pinned.value)
-    : Option.none()
-  const commandInstruction = Option.isSome(selectedInstruction) ? selectedInstruction : pinnedInstruction
-  const confirmTarget = selectedTarget !== null && Option.isNone(selectedInstruction) ? selectedTarget : null
-  const isRevert = confirmTarget !== null && runningVersion !== undefined && compareSemver(confirmTarget, runningVersion) < 0
-  const currentValue = (selectedTarget !== null && Option.isSome(selectedInstruction) ? selectedTarget : null) ?? Option.getOrElse(pinned, () => "latest")
-  const canQuickRevert = Option.isSome(previous) && runningVersion !== undefined && compareSemver(previous.value, runningVersion) < 0
-    && !activeTransfer && !closed && selectedTarget !== previous.value
-  const error = firstFailure([settingPin, installingVersion])
-  const errorMessage = error
-    ? Option.match(Cause.failureOption(error.cause), {
-      onNone: () => t("Check your connection before trying again."),
-      onSome: failure => typeof failure === "object" && failure !== null && "message" in failure && typeof failure.message === "string"
-        ? failure.message
-        : t("Check your connection before trying again."),
-    })
-    : undefined
-  const onSelect = (next: string | null) => {
-    if (!next) return
-    if (next === "latest") {
-      setSelectedTarget(null)
-      if (!isDocker && Option.isSome(pinned)) setPin(Option.none())
-      return
-    }
-    if (next === runningVersion) {
-      setSelectedTarget(null)
-      if (!isDocker) setPin(Option.some(next))
-      return
-    }
-    setSelectedTarget(next)
-  }
-  const hint = versionsState._tag === "Loading" ? t("Loading releases…")
-    : versionsState._tag === "Failed" ? t("Offline · saved in ~/.magnitude/config.json")
-    : isDocker ? t("Choose a tag to copy its pull command.")
-    : t("Saved in ~/.magnitude/config.json")
-  return <>
-    <ConfirmDialog
-      open={confirmTarget !== null}
-      onOpenChange={open => { if (!open) setSelectedTarget(null) }}
-      title={confirmTarget ? (isRevert ? t("Revert to Magnitude {version}?", { version: confirmTarget }) : t("Switch to Magnitude {version}?", { version: confirmTarget })) : ""}
-      description={confirmTarget ? t("Magnitude will download {version}, pin to it, and pause automatic updates.", { version: confirmTarget }) : undefined}
-      confirmLabel={confirmTarget ? t("Install {version}", { version: confirmTarget }) : t("Install")}
-      onConfirm={() => {
-        if (!confirmTarget) return
-        const target = confirmTarget
-        setSelectedTarget(null)
-        installVersion(target)
-      }}
-    />
-    <SettingsRow label={t("Release")} hint={hint}
-      alert={errorMessage && !pending ? <ErrorNotice title={t("Couldn’t change version")} description={errorMessage} /> : undefined}
-      control={<div className="flex items-center gap-2">
-        {canQuickRevert && Option.isSome(previous) && (
-          <Button size="sm" variant="outline" disabled={disabled} onClick={() => setSelectedTarget(previous.value)}>
-            {t("Revert to {version}", { version: previous.value })}
-          </Button>
-        )}
-        <Select items={choices} value={currentValue} onValueChange={onSelect} disabled={disabled}>
-          <SelectTrigger aria-label={t("Magnitude release")} className="w-44 text-[13px]"><SelectValue /></SelectTrigger>
-          <SelectContent>{choices.map(choice => <SelectItem key={choice.value} value={choice.value}>{choice.label}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>}>
-      {Option.isSome(commandInstruction) && (
-        <div className="mt-2 space-y-1.5">
-          <p className="text-xs text-slate-500 dark:text-slate-400">{commandInstruction.value.hint}</p>
-          <CopyCommand command={commandInstruction.value.command} label={commandInstruction.value.label} />
-        </div>
-      )}
-    </SettingsRow>
-  </>
+  const version = runningVersion ? `Magnitude ${runningVersion}` : Result.isFailure(health) ? "Magnitude" : <SkeletonLine className="h-5 text-sm" width="120px" />
+  return <SettingsRow label={version} />
 }
 function SignOutRow() {
   const t = useT()
@@ -829,7 +676,7 @@ function SettingsModal({ observation, initial, onClose }: { observation: Service
             {tab === "storage" && <SettingsGroup><ModelStorageRow /><ModelLocationsRow onManage={() => setLocations(true)} /></SettingsGroup>}
             {tab === "network" && <SettingsGroup><NetworkAccessRows /></SettingsGroup>}
             {tab === "usage" && <ServingUsage />}
-            {tab === "about" && <><SettingsGroup><AboutRow /><VersionRow /></SettingsGroup>{remote && <SettingsGroup label={t("This browser")}><SignOutRow /></SettingsGroup>}</>}
+            {tab === "about" && <><SettingsGroup><AboutRow /></SettingsGroup>{remote && <SettingsGroup label={t("This browser")}><SignOutRow /></SettingsGroup>}</>}
           </ErrorBoundary>
         </ModalBody>}
       </div>
@@ -852,7 +699,7 @@ export function App() {
     : (service === null && !Result.isFailure(observation.service)) || service?._tag === "Starting" ? "starting"
     : "unavailable"
   const platform = Option.getOrUndefined(Option.map(session.clientWindow, window => window.platform))
-  return <><HostNotices /><QuitFailureDialog />{service?._tag === "Ready" && (onboarding || main !== "models") && <PopularModelsPreloader />}{onboarding && <OnboardingScreen />}<SidebarUpdateProvider><AppShell page={main} covered={onboarding || page !== main} navigate={navigate} platform={platform} serviceState={sidebarServiceState} footer={<RestartRequiredBar />}>
+  return <><HostNotices /><QuitFailureDialog />{service?._tag === "Ready" && (onboarding || main !== "models") && <PopularModelsPreloader />}{onboarding && <OnboardingScreen />}<AppShell page={main} covered={onboarding || page !== main} navigate={navigate} platform={platform} serviceState={sidebarServiceState} footer={<RestartRequiredBar />}>
       {service?._tag === "Unreachable" ? <CannotReachMagnitude />
       : service?._tag === "Reconnecting" ? <ReconnectingToMagnitude />
       : service?._tag === "Failed" || service?._tag === "CleanupFailed" ? <MagnitudeCouldNotStart service={service} canRetry={observation.canRetry} onOpenStatus={() => navigate("settings")} />
@@ -862,7 +709,7 @@ export function App() {
       : <ModelsPage key={visit} observation={observation} occluded={onboarding} />}
     </AppShell>
     {page !== main && <SettingsModal key={page} observation={observation} initial={settingsTabFor(page)} onClose={() => navigate(main)} />}
-  </SidebarUpdateProvider></>
+  </>
 }
 /** Shown while a browser's own retries run after its connection drops, as it does when Magnitude restarts. */
 function ReconnectingToMagnitude() {
@@ -1010,8 +857,7 @@ export function AppShell({ page, navigate, platform, serviceState, footer, child
   const hidden = narrow ? !drawer : collapsed
   const effectiveSidebar = sidebarWidthFor(preferredSidebar, width)
   const sidebarMax = maxSidebarWidth(width)
-  const pending = useSidebarUpdate().update._tag !== "None"
-  const label = hidden ? (pending ? t("Expand sidebar, update available") : t("Expand sidebar")) : t("Collapse sidebar")
+  const label = hidden ? t("Expand sidebar") : t("Collapse sidebar")
   const select = useAtomSet(selectedSession)
   const open = (target: ApplicationPage) => { setDrawer(false); navigate?.(target) }
   const link = (target: ApplicationPage, name: string, Glyph: Icon) => (
@@ -1039,7 +885,6 @@ export function AppShell({ page, navigate, platform, serviceState, footer, child
         {link("models", t("Models"), CubeIcon)}
         {link("connections", t("Connections"), PlugsIcon)}
         <SidebarChats page={page} covered={covered || drawer || (panel.open && panel.expanded)} navigate={navigate} onNavigate={() => setDrawer(false)} serviceState={serviceState ?? "unavailable"} />
-        <div className="mt-auto empty:hidden"><SidebarUpdatePill navigate={navigate} onNavigate={() => setDrawer(false)} /></div>
         {link("settings", t("Settings"), GearSixIcon)}
       </div>
     </nav>
@@ -1071,7 +916,6 @@ export function AppShell({ page, navigate, platform, serviceState, footer, child
         <path d="M7.2 3v14" />
         <path className="workspace-toggle-arrow" d="m13.8 7.6-2.4 2.4 2.4 2.4" />
       </svg>
-      {hidden && pending && <span data-update-dot aria-hidden="true" className="absolute right-0 top-0 size-2 rounded-full bg-blue-500" />}
     </button>
   </div>
 }

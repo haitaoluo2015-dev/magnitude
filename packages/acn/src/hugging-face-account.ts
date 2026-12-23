@@ -475,8 +475,8 @@ export const HuggingFaceAccountLive: Layer.Layer<
     account: SubscriptionRef.get(state).pipe(Effect.map(accountOf)),
     token: SubscriptionRef.get(state).pipe(Effect.map(tokenOf)),
     tokenChanges: state.changes.pipe(Stream.map(tokenOf), Stream.changesWith(sameToken)),
-    startBrowserSignIn,
-    startDeviceSignIn,
+    startBrowserSignIn: Effect.fail(signInFailed("Hugging Face sign-in is not available in this build.")),
+    startDeviceSignIn: Effect.fail(signInFailed("Hugging Face sign-in is not available in this build.")),
     attemptOutcome: (attemptId) => Ref.get(outcomes).pipe(
       Effect.map((current) => current.get(attemptId) ?? { _tag: "Unknown" as const }),
     ),

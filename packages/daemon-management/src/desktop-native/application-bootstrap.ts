@@ -83,7 +83,9 @@ export const applicationServiceCommand = (options: {
   const path = paths(platform)
   const overrides = {
     MAGNITUDE_NATIVE_HOST: applicationNativeHostPath(runtime, platform, architecture),
-    ...(runtime._tag === "Installed" || environment.MAGNITUDE_ICN_PATH ? {} : {
+    ...(environment.MAGNITUDE_ICN_PATH ? {} : runtime._tag === "Installed" ? {
+      MAGNITUDE_ICN_PATH: path.join(runtime.resourcesDirectory, "engine", "installation.json"),
+    } : {
       MAGNITUDE_ICN_PATH: path.join(runtime.repository, "inference/target/development/installation.json"),
     }),
   }

@@ -6,7 +6,6 @@ import { HUGGING_FACE_SEARCH_QUERY_MAXIMUM_BYTES, repositoryDisplayName, type Co
 import { SEARCH_BATCH_SIZE, activeLocalModel, deriveHardwareRoles, drafterCandidateDownloadBytes, formatContext, formatStorageSize, readSearchChecks, searchResultUnsupportedMessage, useAgentClient, useLocalInferenceHardware, useLocalModelMutations, useLocalModels, type AgentClient, type QuickSearchCheck, type SearchChecksProgress, type ServingMemory } from "@magnitudedev/client-common"
 import { Button } from "../ui/button"
 import { translate as t, useResolvedLanguage, useT } from "../../i18n"
-import { useHuggingFaceSignIn, visibleDeviceCode } from "../hugging-face"
 import { labForDeveloper } from "../model-logo"
 import { downloadContents, transferLabel, methodName, onThisComputer, quantView, transferOf } from "./data"
 import { AUTO_CONTEXT, LiveContextSection } from "./context-picker"
@@ -965,26 +964,6 @@ export function Explore(props: ExploreProps) {
   const t = useT()
   const language = useResolvedLanguage()
   const client = useAgentClient()
-  const account = useAtomValue(client.HuggingFace.GetHuggingFaceAccount({})).result
-  const { signIn, starting, failure, deviceCode, copyCode, openVerification } = useHuggingFaceSignIn()
-  const accountValue = Result.isSuccess(account) ? account.value : null
-  const hfState: ExploreHuggingFaceAccess["state"] = accountValue?._tag === "SignedIn"
-    ? "SignedIn"
-    : accountValue?._tag === "SigningIn"
-      ? "SigningIn"
-      : "SignedOut"
-  const activeDeviceCode = accountValue
-    ? Option.getOrUndefined(visibleDeviceCode(accountValue, deviceCode, Date.now()))
-    : undefined
-  const huggingFace: ExploreHuggingFaceAccess = {
-    state: hfState,
-    starting,
-    failure,
-    deviceCode: activeDeviceCode,
-    onSignIn: signIn,
-    onCopyCode: copyCode,
-    onOpenVerification: openVerification,
-  }
   const [popularTab, setPopularTab] = useState<PopularHuggingFaceTab>("popular")
   const [explicitPopularTabs, setExplicitPopularTabs] = useState<ReadonlySet<PopularHuggingFaceTab>>(() => new Set())
   const handlePopularTabChange = (tab: PopularHuggingFaceTab) => {
@@ -1008,7 +987,7 @@ export function Explore(props: ExploreProps) {
     props.memory,
     opened,
     hovered,
-    hfState === "SignedIn",
+    false,
     { enabled: !paused && searching && !tooLong && settled !== "" },
   )
   // Defer ambient Popular until Magnitude Picks settle so foreground Popular checks and full-quant
@@ -1021,7 +1000,7 @@ export function Explore(props: ExploreProps) {
     props.memory,
     opened,
     hovered,
-    hfState === "SignedIn",
+    false,
     {
       enabled: popularFeedEnabled({
         tab: "popular",
@@ -1042,7 +1021,7 @@ export function Explore(props: ExploreProps) {
     props.memory,
     opened,
     hovered,
-    hfState === "SignedIn",
+    false,
     {
       enabled: popularFeedEnabled({
         tab: "uncensored",
@@ -1063,7 +1042,7 @@ export function Explore(props: ExploreProps) {
     props.memory,
     opened,
     hovered,
-    hfState === "SignedIn",
+    false,
     {
       enabled: popularFeedEnabled({
         tab: "finetunes",
@@ -1105,6 +1084,6 @@ export function Explore(props: ExploreProps) {
     : { ...searched, picks: matchedPicks }
   const useOpened = useMemo(() => useRepositoryQuants(props.memory), [props.memory])
   return <ExploreView query={props.query} setQuery={props.setQuery} families={props.recommendations.families} owned={props.owned}
-    results={results} download={download} drafters={drafters} contexts={contexts} notices={notices} useOpened={useOpened} huggingFace={huggingFace}
+    results={results} download={download} drafters={drafters} contexts={contexts} notices={notices} useOpened={useOpened}
     onExpand={setOpened} onPrefetch={setHovered} popularTab={popularTab} onPopularTabChange={handlePopularTabChange} />
 }

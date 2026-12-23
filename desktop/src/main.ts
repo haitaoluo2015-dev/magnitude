@@ -207,87 +207,12 @@ const program = Effect.scoped(Effect.gen(function* () {
     await proxyConfigured
     return netFetch(input, init)
   }) as typeof globalThis.fetch)
-  const updateConfiguration = yield* readUpdateConfiguration.pipe(Effect.option)
   let startupFailure: Effect.Effect<void> = Effect.void
-  const updates = Option.isNone(updateConfiguration) ? unavailableApplicationUpdate("SetupFailed", "Application update configuration is invalid.")
-    : isolatedProfile && !updateConfiguration.value.acceptance ? unavailableApplicationUpdate("NotInThisBuild", "Application updates are available in the installed Magnitude app.")
-    : !app.isPackaged ? unavailableApplicationUpdate("NotInThisBuild", "Application update recovery is unavailable in this build.")
-    : macInstallationLease._tag === "ReadOnly" ? unavailableApplicationUpdate("NotInThisBuild", macReadOnlyUpdateMessage(macInstallationLease.reason))
-    : yield* Effect.gen(function* () {
-      const privateFiles = (process.platform === "win32" ? windowsPrivateFilePermissions(addonPath) : unixPrivateFilePermissions).pipe(Layer.provideMerge(NodeContext.layer))
-      if (process.platform === "win32") {
-        const retired = yield* recoverWindowsUpdateDirectory(addonPath, dataDir).pipe(Effect.provide(NodeContext.layer))
-        if (retired) yield* Effect.logWarning("An older update cache was preserved separately. Download the update again.")
-      }
-      const identity = yield* makeUpdateIdentity(dataDir).pipe(Effect.provide(privateFiles))
-      const preferences = yield* makeUpdatePreferences(dataDir).pipe(Effect.provide(NodeContext.layer))
-      const { trustedPublishers, origin } = updateConfiguration.value
-      const metadata = process.platform === "linux"
-        ? yield* readLinuxUpdateMetadata(process.resourcesPath, "Desktop", app.getVersion(), process.getSystemVersion(), "desktop").pipe(Effect.provide(NodeContext.layer))
-        : yield* Schema.decodeUnknown(UpdateClientMetadata)({ version: app.getVersion(), owner: "desktop", os: process.platform === "win32" ? "windows" : "darwin",
-            os_version: process.getSystemVersion(), arch: process.arch, package: process.platform === "win32" ? "windows-exe" : "mac-zip" })
-      const target = yield* Schema.decodeUnknown(ReleaseTarget)({ os: metadata.os, arch: metadata.arch, package: metadata.package })
-      const store = yield* makePreparedUpdateStore({ dataDirectory: dataDir, target, trustedPublishers }).pipe(Effect.provide(privateFiles))
-      startupFailure = recordStartupFailure(app.getVersion(), Duration.hours(1)).pipe(Effect.provideService(PreparedUpdateStore, store), Effect.ignore)
-      const options = { origin, metadata, sign: identity.sign, trustedPublishers,
-        userAgent: `Magnitude/${app.getVersion()} ${process.arch} Electron/${process.versions.electron} ${metadata.os}/${process.getSystemVersion()}`,
-        dataDirectory: dataDir, stateDirectory: stateDir }
-      const platform = yield* Effect.gen(function* () {
-        if (process.platform === "linux") return yield* makeLinuxUpdateSource(options)
-        if (process.platform === "win32") {
-          const publisher = updateConfiguration.value.windowsPublisher
-          if (Option.isNone(publisher)) return yield* new UpdateSetupRefused({ reason: "The Windows update publisher is missing." })
-          return yield* makeWindowsUpdateSource({ ...options, applicationPath: process.execPath,
-            cliPath: join(process.resourcesPath, "magnitude.exe"), addonPath }).pipe(
-              Effect.provide([nativeWindowsInstallerVerifier(addonPath, publisher.value), privateFiles]))
-        }
-        return { source: yield* hostedUpdateSource(options, (archive, release, stageOptions) => store.prepare(archive, release, metadata.version, stageOptions).pipe(
-          Effect.mapError(error => new ApplicationUpdateFailed({ message: error.message })))), installer: undefined }
-      }).pipe(Effect.provideService(PreparedUpdateStore, store),
-        Effect.provideService(UpdateHardwareSource, { current: Ref.get(state).pipe(Effect.map(current => current ? updateHardwareFromService(current) : Option.none())) }),
-        Effect.provide(updateFetch),
-        Effect.provide(NodeContext.layer))
-      restartPreparedUpdate = platform.installer ? intent => installPreparedUpdate(intent).pipe(
-        Effect.provideService(PreparedUpdateStore, store), Effect.provideService(PreparedUpdateInstaller, platform.installer!)) : undefined
-      const saved = yield* store.read
-      if (startupUpdateDeferred) {
-        // A previously admitted native installer may still be completing its relaunch.
-        const alreadyApplied = Option.isSome(saved) && (saved.value.explicit
-          ? saved.value.release.version === app.getVersion()
-          : !isNewerVersion(saved.value.release.version, app.getVersion()))
-        if (alreadyApplied) startupUpdateDeferred = false
-        else return unavailableApplicationUpdate("Installing", "An application update is being installed.")
-      }
-      if (process.platform === "darwin" && !earlyQuitRequested) {
-        const operation = yield* macStartupUpdateOperation(dirname(dirname(process.resourcesPath))).pipe(
-          Effect.provideService(PreparedUpdateStore, store), Effect.provide(NodeContext.layer))
-        if (Option.isSome(operation)) {
-          startupMacUpdate = true
-          macUpdateOperation = operation.value
-          reopenAfterUpdate = !background
-          return unavailableApplicationUpdate("Installing", "Completing the prepared application update.")
-        }
-      }
-      // A downloaded update waits for Restart; launch never installs it.
-      const pending = yield* reconcilePreparedUpdate(app.getVersion()).pipe(Effect.provideService(PreparedUpdateStore, store))
-      return yield* makeApplicationUpdate(pending, {
-        currentVersion: app.getVersion(),
-        downgradeMode: process.platform === "linux" ? "LinuxTerminal" : "InPlace",
-      }).pipe(
-        Effect.provideService(ApplicationUpdateSource, platform.source), Effect.provideService(PreparedUpdateStore, store), Effect.provideService(UpdatePreferences, preferences))
-    }).pipe(
-      Effect.catchTag("WindowsUpdateDirectoryFailed", error => Effect.succeed(unavailableApplicationUpdate("SetupFailed", error.message))),
-      Effect.catchAll(error => Effect.logWarning("Application update setup failed", error).pipe(Effect.as(unavailableApplicationUpdate("SetupFailed", updateSetupReason(error))))),
-    )
+  // Application updates are removed in this build: no update configuration, engine, or schedule is created.
+  const updates = unavailableApplicationUpdate("NotInThisBuild", "Application updates are not included in this build.")
   if (startupUpdateDeferred) return "Quit" as const
   if (startupMacUpdate) return "InstallMacUpdate" as const
-  // Update checks start once the service settles, so a new version reports `applied` only after it
-  // starts; one whose service fails before Ready records `failed`/`startup` first, as a server does.
   const serviceSettled = yield* Deferred.make<void>()
-  const updateSchedule = yield* makeUpdateSchedule(updates.check, Deferred.await(serviceSettled))
-  const resumeUpdates = () => run(updateSchedule.resume)
-  powerMonitor.on("resume", resumeUpdates)
-  yield* Effect.addFinalizer(() => Effect.sync(() => powerMonitor.removeListener("resume", resumeUpdates)))
 
   const statusRow = yield* loadTrayStatusRow(app.isPackaged
     ? join(process.resourcesPath, "tray-status.node")
@@ -393,21 +318,17 @@ const program = Effect.scoped(Effect.gen(function* () {
   const refreshTray = Effect.gen(function* () {
     const current = yield* Ref.get(state)
     const presentation = yield* Ref.get(model)
-    const update = yield* updates.state
-    yield* tray.setMenu(buildTrayMenu({ service: current?._tag ?? "Unknown", model: presentation, updateReady: (update.transfer._tag === "Ready" || update.transfer._tag === "InstallationFailed") }, {
+    yield* tray.setMenu(buildTrayMenu({ service: current?._tag ?? "Unknown", model: presentation, updateReady: false }, {
       open: page => run(show(page)),
       stopModel: () => run(hostActions.publish({ _tag: "StopModel" })),
       quit: requestQuit,
-      restartUpdate: () => run(updates.prepareInstall.pipe(
-        Effect.flatMap(outcome => outcome === "Restart" ? Queue.offer(quit, "RestartUpdate").pipe(Effect.asVoid) : Effect.void),
-        Effect.catchAll(() => Effect.void),
-      )),
+      restartUpdate: () => {},
+
     }, menuLanguage))
     if (Option.isSome(statusRow) && Option.isSome(presentation.status)) statusRow.value.present(presentation.status.value)
   })
   yield* refreshTray
-  yield* updates.changes.pipe(Stream.map(value => (value.transfer._tag === "Ready" || value.transfer._tag === "InstallationFailed")), Stream.changes,
-    Stream.runForEach(() => refreshTray), Effect.forkScoped)
+
   if (process.platform === "linux") {
     const trayHost = Context.get(yield* Layer.build(linuxTrayHostLayer()), LinuxTrayHost)
     yield* trayHost.changes.pipe(Stream.runForEach(tray.observeHost), Effect.forkScoped)
@@ -418,25 +339,17 @@ const program = Effect.scoped(Effect.gen(function* () {
     Effect.catchAll(() => Effect.succeed({ _tag: "Unavailable" as const, message: "Couldn’t check launch at login. Check Magnitude in your system startup settings." }))), Schedule.spaced("2 seconds"))
   /** Requests from any client, relayed by ACN; replies precede restarts and quits. */
   const ownerAgent: OwnerAgent = {
-    state: Stream.zipLatest(updates.changes, loginStartupObservation.pipe(Stream.changesWith((a, b) => a._tag === b._tag))).pipe(Stream.map(([update, login]) => ({
+    state: loginStartupObservation.pipe(Stream.changesWith((a, b) => a._tag === b._tag), Stream.map(login => ({
       owner: "Desktop" as const,
-      capabilities: ["Updates" as const, "LaunchAtLogin" as const, "RestartService" as const, "Quit" as const],
-      updates: Option.some(update),
+      capabilities: ["LaunchAtLogin" as const, "RestartService" as const, "Quit" as const],
+      updates: Option.none(),
       loginStartup: Option.some(login),
     }))),
     handle: request => {
       switch (request._tag) {
-        case "CheckUpdate": return ownerResult(updateSchedule.check)
-        case "DownloadUpdate": return ownerResult(updates.download)
-        case "DiscardUpdate": return ownerResult(updates.discard)
-        case "InstallUpdate": return updates.prepareInstall.pipe(Effect.match({
-          onSuccess: outcome => ownerDone(outcome === "Restart" ? Queue.offer(quit, "RestartUpdate").pipe(Effect.asVoid) : Effect.void),
-          onFailure: error => ({ reply: { _tag: "Failed" as const, message: error.message }, afterReply: Effect.void }),
-        }))
-        case "InstallVersion": return ownerResult(preferenceWrites.withPermits(1)(updates.installVersion(request.version)))
-        case "SetAutoDownload": return ownerResult(preferenceWrites.withPermits(1)(updates.setAutoDownload(request.enabled)))
-        case "SetUpdatePin": return ownerResult(preferenceWrites.withPermits(1)(updates.setPinnedVersion(request.version)))
-        case "RefreshUpdateState": return ownerResult(updates.refresh)
+        case "CheckUpdate": case "DownloadUpdate": case "DiscardUpdate": case "InstallUpdate":
+        case "InstallVersion": case "SetAutoDownload": case "SetUpdatePin": case "RefreshUpdateState":
+          return Effect.succeed({ reply: { _tag: "Failed" as const, message: "Application updates are not included in this build." }, afterReply: Effect.void })
         case "SetLoginStartup": return ownerResult(loginStartup.set(request.enabled))
         case "RestartService": return Effect.succeed(ownerDone(Queue.offer(quit, "Relaunch").pipe(Effect.asVoid)))
         case "Quit": return Effect.succeed(ownerDone(Queue.offer(quit, "Quit").pipe(Effect.asVoid)))
@@ -484,34 +397,9 @@ const program = Effect.scoped(Effect.gen(function* () {
       Effect.zipRight(Deferred.succeed(serviceSettled, undefined)),
     )),
     Effect.forkScoped)
-  const control: ApplicationControlOptions = { snapshot, update: (action, targetVersion = Option.none()) => Effect.gen(function* () {
-    let restart = false
-    if (action === "check") yield* updateSchedule.check
-    if (action === "download") yield* updates.download
-    if (action === "discard") yield* updates.discard
-    if (action === "pin") yield* preferenceWrites.withPermits(1)(updates.setPinnedVersion(Option.some(Option.getOrElse(targetVersion, () => app.getVersion()))))
-    if (action === "unpin") yield* preferenceWrites.withPermits(1)(updates.setPinnedVersion(Option.none()))
-    if (action === "install") {
-      if (Option.isSome(targetVersion)) {
-        const currentState = yield* updates.state
-        if ((currentState.transfer._tag === "Ready" || currentState.transfer._tag === "InstallationFailed")
-          && currentState.transfer.version === targetVersion.value) {
-          yield* updates.requireReady
-          restart = true
-        } else {
-          yield* preferenceWrites.withPermits(1)(updates.installVersion(targetVersion.value))
-        }
-      } else {
-        const outcome = yield* updates.prepareInstall
-        restart = outcome === "Restart"
-      }
-    }
-    return {
-      state: yield* updates.state,
-      ...(action === "install" ? { restarting: restart } : {}),
-      afterReply: restart ? Queue.offer(quit, "RestartUpdate").pipe(Effect.asVoid) : Effect.void,
-    }
-  }).pipe(Effect.mapError(error => new ApplicationUpdateControlFailed({ message: error.message }))), login: action => action === "read" ? loginStartup.read : loginStartup.set(action === "enable"), dispatch: intent => intent === "Quit" ? Queue.offer(quit, "Quit").pipe(Effect.asVoid) : intent === "ShowWindow" ? show() : intent === "Retry" ? service.retry : Effect.void }
+  const control: ApplicationControlOptions = { snapshot, update: () => Effect.gen(function* () {
+    return { state: yield* updates.state, afterReply: Effect.void }
+  }), login: action => action === "read" ? loginStartup.read : loginStartup.set(action === "enable"), dispatch: intent => intent === "Quit" ? Queue.offer(quit, "Quit").pipe(Effect.asVoid) : intent === "ShowWindow" ? show() : intent === "Retry" ? service.retry : Effect.void }
   if (process.platform === "win32") {
     const name = yield* Schema.decodeUnknown(WindowsPipeName)(owner.socketPath)
     yield* serveWindowsApplicationControl(name, control).pipe(Effect.provide(nativeWindowsPrivatePipesLayer(addonPath)))

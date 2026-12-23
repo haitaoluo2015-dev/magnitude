@@ -45,13 +45,9 @@ export const runServe = () => Effect.runPromise(Effect.scoped(Effect.gen(functio
   const ready = yield* Ref.make(false)
   const notify = (line: string) => Effect.sync(() => { process.stderr.write(`${line}\n`) })
   if (container) yield* Effect.forEach(yield* unopenableRenderNodes(), node => notify(renderNodeHint(node)))
-  // `serve` installs downloaded updates at idle points when it may install unattended. A Windows desktop
-  // installation only prepares them; a container never installs one, because its image is the installation.
-  const idle = runtime._tag === "Installed" && (process.platform !== "win32" || runtime.layout === "Standalone") && !container
-    ? Option.some(yield* makeIdleInstallation.pipe(Effect.provide(idleInstallationSystem({ runtime, profile, stateDirectory, addon, owner, notify }))))
-    : Option.none()
-  const updateHooks = Option.isSome(idle) ? { installWhenIdle: idle.value.installWhenIdle, startupFailed: idle.value.startupFailed }
-    : runtime._tag === "Installed" && !container ? { updateReady: yield* makeDownloadedNotice(notify) } : {}
+  // Application updates are removed in this build: `serve` runs no update engine or idle installer.
+  const idle = Option.none<any>()
+  const updateHooks = {}
   const windowsProxyResolver = process.platform === "win32"
     ? (probeHttpUrl: string, probeHttpsUrl: string) => NativeHost.pipe(
         Effect.flatMap(native => native.resolveWindowsSystemProxy
@@ -80,13 +76,7 @@ export const runServe = () => Effect.runPromise(Effect.scoped(Effect.gen(functio
       { preconnect: globalThis.fetch.preconnect },
     ))
     : Layer.empty
-  const availableNotice = yield* makeAvailableNotice(notify, runtime._tag === "Installed" && runtime.layout === "Standalone")
-  const initializeUpdates = (runtime._tag === "Installed" && container
-    ? initializeContainerUpdates(runtime, profile, addon, owner, yield* makeImageNotice(notify))
-    : initializeServeUpdates(runtime, profile, addon, owner).pipe(Effect.tap(updates => Effect.all([
-        announceAvailableUpdates(updates, availableNotice),
-        announceFailedUpdates(updates, notify),
-      ], { concurrency: "unbounded", discard: true }).pipe(Effect.forkScoped)))).pipe(Effect.provide(updateFetchLayer))
+  const initializeUpdates = Effect.void
   const fs = yield* FileSystem.FileSystem
   const scope = yield* Effect.scope
   const native = process.platform === "win32" ? bundledWindowsNative.host : nativeHostLayer(addon)
