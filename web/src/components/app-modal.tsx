@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { BookOpenIcon, ArrowUpRightIcon, XIcon } from "@phosphor-icons/react"
+import { XIcon } from "@phosphor-icons/react"
 import { Button } from "./ui/button"
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog"
 import { useT } from "../i18n"
@@ -12,9 +12,6 @@ export function AppModal({ title, onClose, children }: { title: ReactNode; onClo
     <DialogContent initialFocus={settings ? () => document.querySelector<HTMLElement>(`[aria-label="${t("Settings sections")}"] [aria-current]`) ?? true : undefined} showCloseButton={false} className="flex h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
       <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-750">
         <DialogTitle className="truncate font-heading text-lg font-semibold">{title}</DialogTitle>
-        {settings && <a className="workspace-docs" href="https://docs.magnitude.dev" target="_blank" rel="noreferrer">
-          <BookOpenIcon size={17} />{t("Docs")}<ArrowUpRightIcon size={14} />
-        </a>}
         <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label={t("Close")} />}><XIcon /></DialogClose>
       </div>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
